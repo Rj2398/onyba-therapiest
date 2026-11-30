@@ -4,6 +4,8 @@ import CompleteSession from './CompleteSession';
 import { useSearchParams } from 'next/navigation';
 import { requestApi } from '@/src/utils/api';
 import axios from 'axios';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db } from '@/src/utils/firebaseConfig';
 
 export interface EndSessionProps {
   sessionId?: string | number;
@@ -88,6 +90,24 @@ const EndSession: React.FC<EndSessionProps> = ({
         const payload = {
           therapy_session_id: String(effectiveSessionId),
         };
+
+        try {
+          const callDocRef = doc(
+            db,
+            "video_session_calls",
+            String(effectiveSessionId)
+          );
+          await setDoc(
+            callDocRef,
+            {
+              status: "ended",
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        } catch (firebaseErr) {
+          console.error("Firebase update ended error:", firebaseErr);
+        }
 
         // 1. Call therapist-end-call first
         try {

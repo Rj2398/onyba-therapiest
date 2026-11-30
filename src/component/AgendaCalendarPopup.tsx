@@ -63,6 +63,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
   onSubmit,
 }) => {
   const availabilityRequestRef = useRef(0);
+  const calendarBoxRef = useRef<HTMLDivElement>(null);
 
   // Remote Data State
   const [patientList, setPatientList] = useState<Patient[]>([]);
@@ -87,9 +88,25 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
 
   // Calendar State
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
+  const [calendarBoxHeight, setCalendarBoxHeight] = useState<number>();
   const [selectedDay, setSelectedDay] = useState<number | null>(() =>
     new Date().getDate()
   );
+
+  useEffect(() => {
+    if (!isOpen || !calendarBoxRef.current) return;
+
+    const calendarBox = calendarBoxRef.current;
+    const resizeObserver = new ResizeObserver(() => {
+      const height = Math.ceil(calendarBox.getBoundingClientRect().height);
+      setCalendarBoxHeight((currentHeight) =>
+        currentHeight === height ? currentHeight : height
+      );
+    });
+
+    resizeObserver.observe(calendarBox);
+    return () => resizeObserver.disconnect();
+  }, [isOpen]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -212,15 +229,22 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
     newPatientName?: string
   ) => {
     setIsAddPatientOpen(false);
+    const nestedPatientId =
+      typeof newPatient === "object" && newPatient !== null
+        ? Object.values(newPatient).find(
+            (value): value is { id: string | number } =>
+              typeof value === "object" &&
+              value !== null &&
+              "id" in value &&
+              (typeof value.id === "string" ||
+                typeof value.id === "number")
+          )?.id
+        : undefined;
     const newId =
       newPatient?.id ||
       newPatient?.patient_id ||
       newPatient?.data?.id ||
-      (typeof newPatient === "object" && newPatient !== null
-        ? Object.values(newPatient).find(
-            (v: any) => v && typeof v === "object" && (v as any).id
-          )
-        : undefined);
+      nestedPatientId;
 
     await fetchPatients(newId ? String(newId) : undefined, newPatientName);
   };
@@ -667,7 +691,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                   {/* Calendar Column */}
                   <div className="agd-popup-flex-col-left">
                     <label className="agd-popup-label">Pick a Date*</label>
-                    <div className="agd-popup-calendar-box">
+                    <div className="agd-popup-calendar-box" ref={calendarBoxRef}>
                       <div
                         className="agd-popup-calendar-nav"
                         style={{
@@ -680,18 +704,20 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                         <div
                           style={{
                             display: "flex",
-                            gap: "6px",
+                            gap: "10px",
                             alignItems: "center",
                           }}
                         >
                           <select
                             className="form-select form-select-sm"
+                            aria-label="Select month"
                             value={month}
                             onChange={handleMonthChange}
                             style={{
                               fontSize: "13px",
-                              padding: "2px 20px 2px 8px",
-                              width: "auto",
+                              padding: "4px 30px 4px 8px",
+                              width: "105px",
+                              flexShrink: 0,
                             }}
                           >
                             {MONTH_NAMES.map((name, idx) => {
@@ -714,12 +740,14 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
 
                           <select
                             className="form-select form-select-sm"
+                            aria-label="Select year"
                             value={year}
                             onChange={handleYearChange}
                             style={{
                               fontSize: "13px",
-                              padding: "2px 20px 2px 8px",
-                              width: "auto",
+                              padding: "4px 30px 4px 8px",
+                              width: "78px",
+                              flexShrink: 0,
                             }}
                           >
                             {availableYears.map((yr) => (
@@ -851,7 +879,14 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                   {/* Available Time Slots Column */}
                   <div className="agd-popup-flex-col-right">
                     <label className="agd-popup-label">Available Times*</label>
-                    <div className="agd-popup-time-slots-container">
+                    <div
+                      className="agd-popup-time-slots-container"
+                      style={{
+                        height: calendarBoxHeight
+                          ? `${calendarBoxHeight}px`
+                          : undefined,
+                      }}
+                    >
                       {isLoadingAvailability ? (
                         <p className="text-muted small p-2">Loading slots...</p>
                       ) : currentAvailableSlots.length > 0 ? (

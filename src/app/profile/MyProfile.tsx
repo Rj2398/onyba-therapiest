@@ -98,6 +98,43 @@ const extractAddressComponents = (place: any) => {
   return result;
 };
 
+const getApiErrorMessage = (response: any, fallbackMessage: string) => {
+  const target = response?.response?.data || response;
+  const validationErrors = target?.data || target?.errors;
+
+  if (
+    validationErrors &&
+    typeof validationErrors === "object" &&
+    !Array.isArray(validationErrors)
+  ) {
+    const messages: string[] = [];
+    Object.values(validationErrors).forEach((value) => {
+      if (Array.isArray(value)) {
+        value.forEach((message) => {
+          if (typeof message === "string" && message.trim()) {
+            messages.push(message.trim());
+          }
+        });
+      } else if (typeof value === "string" && value.trim()) {
+        messages.push(value.trim());
+      }
+    });
+    if (messages.length > 0) return messages.join(" ");
+  }
+
+  if (typeof target?.data === "string" && target.data.trim()) {
+    return target.data.trim();
+  }
+  if (typeof target?.message === "string" && target.message.trim()) {
+    return target.message.trim();
+  }
+  if (typeof response?.message === "string" && response.message.trim()) {
+    return response.message.trim();
+  }
+
+  return fallbackMessage;
+};
+
 const MyProfile = () => {
   const router = useRouter();
   const { userDetails, login } = useAuth();
@@ -157,6 +194,7 @@ const MyProfile = () => {
     certificate: [],
     sessionMode: ["online"],
     clinic_name: "",
+    clinic_street_address: "",
     clinicAddress: "",
     specilizations: [],
     experience: "",
@@ -526,6 +564,7 @@ const MyProfile = () => {
                   .filter(Boolean)
               : prev.sessionMode,
             clinic_name: therapist.clinic_name || "",
+            clinic_street_address: therapist.clinic_street_address || "",
             clinicAddress: therapist.clinic_address || "",
             specilizations: activeSpecs,
             experience: therapist.years_of_experience
@@ -1078,6 +1117,10 @@ const MyProfile = () => {
           hasInPerson ? (formData.clinic_name || "") : ""
         );
         payload.append(
+          "clinic_street_address",
+          hasInPerson ? (formData.clinic_street_address || "") : ""
+        );
+        payload.append(
           "clinic_address",
           hasInPerson ? (formData.clinicAddress || "") : ""
         );
@@ -1183,15 +1226,15 @@ const MyProfile = () => {
           // Trigger the submission popup
           setIsSubmitModalOpen(true);
         } else {
-          toast.error(response.message || "Failed to update therapist profile");
+          toast.error(
+            getApiErrorMessage(response, "Failed to update therapist profile")
+          );
         }
       } catch (err: any) {
         console.error("Error submitting therapist profile updates:", err);
-        const errMsg =
-          err.response?.data?.message ||
-          err.message ||
-          "Error updating therapist profile";
-        toast.error(errMsg);
+        toast.error(
+          getApiErrorMessage(err, "Error updating therapist profile")
+        );
       } finally {
         setIsSubmitting(false);
       }
@@ -2074,12 +2117,32 @@ const MyProfile = () => {
                         </div>
                       )}
                     </div>
+
+                    <div className="col-md-4">
+                      <label className="tp-label">Street Address</label>
+                      <input
+                        type="text"
+                        className="tp-input"
+                        placeholder="Street address"
+                        name="clinic_street_address"
+                        value={formData.clinic_street_address || ""}
+                        onChange={handleInputChange}
+                        style={{
+                          backgroundColor: "#ffffff",
+                          border: "1px solid #f0f0f0",
+                          borderRadius: "50px",
+                          boxShadow: "0px 4px 16px rgba(0, 0, 0, 0.04)",
+                        }}
+                      />
+                    </div>
+
                     <div className="col-md-4">
                       <label className="tp-label">Clinic Address*</label>
                       <div
                         className="tp-input-icon-wrapper position-relative"
                         id="clinic-address-wrapper"
                       >
+
                         <svg
                           width="18"
                           height="18"
@@ -2161,6 +2224,7 @@ const MyProfile = () => {
                         </div>
                       )}
                     </div>
+
                   </div>
                 )}
               </div>
@@ -2642,16 +2706,16 @@ const MyProfile = () => {
         isOpen={isSubmitModalOpen}
         onClose={() => {
           setIsSubmitModalOpen(false);
-          localStorage.clear();
-          router.push("/login");
+          // localStorage.clear();
+          // router.push("/login");
         }}
       />
       <ProfileUnderReviewPopup
         isOpen={isUnderReviewModalOpen}
         onClose={() => {
           setIsUnderReviewModalOpen(false);
-          localStorage.clear();
-          router.push("/login");
+          // localStorage.clear();
+          // router.push("/login");
         }}
       />
       <ProfileApproved

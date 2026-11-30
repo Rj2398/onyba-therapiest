@@ -9656,6 +9656,8 @@ div#accordionExample .accordion-item {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  overflow-y: auto;
+  align-content: start;
 }
 
 .agd-popup-time-checkbox-wrapper {

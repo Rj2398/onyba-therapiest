@@ -12,6 +12,8 @@ import toast from "react-hot-toast";
 import axios from "axios";
 import { requestApi } from "@/src/utils/api";
 import { Base_image_url } from "@/src/config";
+import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { db } from "@/src/utils/firebaseConfig";
 
 const parseDocList = (docData: any) => {
   if (!docData) return [];
@@ -157,6 +159,9 @@ const BacktoCalendarContent = () => {
   const warningShownRef = useRef<boolean>(false);
   const endCallTriggeredRef = useRef<boolean>(false);
   const isAutoEndingRef = useRef<boolean>(false);
+  const [isEndSessionModalOpen, setIsEndSessionModalOpen] = useState(false);
+  const [isEndingSession, setIsEndingSession] = useState(false);
+  const [hasSessionEnded, setHasSessionEnded] = useState(false);
 
   const [recordingTime, setRecordingTime] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
@@ -320,10 +325,11 @@ const BacktoCalendarContent = () => {
     return res.data;
   };
 
-  const handleAutoEndSession = useCallback(async () => {
+  const handleAutoEndSession = useCallback(async (isAutomatic = true) => {
     if (!rawSessionId || isAutoEndingRef.current) return;
     isAutoEndingRef.current = true;
     endCallTriggeredRef.current = true;
+    setIsEndingSession(true);
 
     // 1. If currently recording voice, stop recording and get the blob
     let blobToUpload = audioBlob;
@@ -364,7 +370,22 @@ const BacktoCalendarContent = () => {
       therapy_session_id: String(rawSessionId),
     };
 
-    // 2. Call therapist-end-call and therapist-refresh-token
+    // 2. Update Firebase call status to "ended"
+    try {
+      const callDocRef = doc(db, "video_session_calls", String(rawSessionId));
+      await setDoc(
+        callDocRef,
+        {
+          status: "ended",
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (firebaseErr) {
+      console.error("Firebase update ended error:", firebaseErr);
+    }
+
+    // 3. Call therapist-end-call and therapist-refresh-token
     try {
       await Promise.allSettled([
         requestApi({
@@ -384,7 +405,7 @@ const BacktoCalendarContent = () => {
       console.error("Error calling therapist-end-call / refresh-token:", err);
     }
 
-    // 3. Call session-end
+    // 4. Call session-end
     try {
       const res = await requestApi({
         endpoint: "session-end",
@@ -397,7 +418,7 @@ const BacktoCalendarContent = () => {
       console.error("Error calling session-end API:", err);
     }
 
-    // 4. Call store-session-recording
+    // 5. Call store-session-recording
     try {
       const fallbackBlob =
         blobToUpload && blobToUpload.size > 0
@@ -419,7 +440,7 @@ const BacktoCalendarContent = () => {
       );
     }
 
-    // 5. Clean up localStorage
+    // 6. Clean up localStorage
     try {
       localStorage.removeItem(`call_joined_${rawSessionId}`);
       window.dispatchEvent(
@@ -427,10 +448,16 @@ const BacktoCalendarContent = () => {
       );
     } catch (e) {}
 
-    // 6. Notify user
-    toast.success("Session time ended. Session completed automatically.");
+    // 7. Notify user
+    setHasSessionEnded(true);
+    setIsEndingSession(false);
+    toast.success(
+      isAutomatic
+        ? "Session time ended. Session completed automatically."
+        : "Session ended successfully."
+    );
 
-    // 7. Open complete session modal or AI summary modal if bootstrap is available
+    // 8. Open complete session modal or AI summary modal if bootstrap is available
     if (typeof window !== "undefined") {
       try {
         const bootstrap = (window as any).bootstrap;
@@ -962,9 +989,20 @@ const BacktoCalendarContent = () => {
                 Session Recording{" "}
                 <span className="ps-dash-title-muted">(Voice Only)</span>
               </h3>
-              <span className="ps-dash-timer-text">
-                {formatTime(recordingTime)}
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <span className="ps-dash-timer-text">
+                  {formatTime(recordingTime)}
+                </span>
+                <button
+                  type="button"
+                  className="ps-dash-btn-save"
+                  onClick={() => setIsEndSessionModalOpen(true)}
+                  disabled={isEndingSession || hasSessionEnded}
+                  style={{ padding: "8px 18px" }}
+                >
+                  End Session
+                </button>
+              </div>
             </div>
 
             <div className="ps-dash-recording-inner">
@@ -1588,6 +1626,82 @@ const BacktoCalendarContent = () => {
           </div>
         </div>
       </div>
+      {isEndSessionModalOpen && (
+        <div
+          className="modal show d-block"
+          role="dialog"
+          aria-modal="true"
+          style={{
+            backgroundColor: "rgba(0, 0, 0, 0.45)",
+            zIndex: 1060,
+          }}
+        >
+          <div className="modal-dialog modal-dialog-centered onyba-end-dialog">
+            <div className="modal-content onyba-end-content">
+              <button
+                type="button"
+                className="onyba-end-close-cross"
+                aria-label="Close"
+                onClick={() => setIsEndSessionModalOpen(false)}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+              <div className="modal-body onyba-end-body">
+                <div className="onyba-end-icon-circle">
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.79 19.79 0 0 1 3.08 5.18 2 2 0 0 1 5.06 3h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L9 10.69a16 16 0 0 0 4.31 4.31l1.23-1.23a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62a2 2 0 0 1 1.72 1.98z" />
+                  </svg>
+                </div>
+                <h5 className="onyba-end-title">End Session?</h5>
+                <p className="onyba-end-desc">
+                  Are you sure you want to end this session?
+                  <br />
+                  The recording will be stopped and saved.
+                </p>
+                <div className="onyba-end-actions-row">
+                  <button
+                    type="button"
+                    className="onyba-end-btn-cancel"
+                    onClick={() => setIsEndSessionModalOpen(false)}
+                    disabled={isEndingSession}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="onyba-end-btn-confirm"
+                    onClick={() => {
+                      setIsEndSessionModalOpen(false);
+                      void handleAutoEndSession(false);
+                    }}
+                    disabled={isEndingSession}
+                  >
+                    {isEndingSession ? "Ending..." : "Yes, End Session"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };
