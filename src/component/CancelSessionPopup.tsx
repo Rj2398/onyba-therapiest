@@ -1,7 +1,53 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import { Base_image_url } from '@/src/config';
 import { requestApi } from '@/src/utils/api';
+
+const formatSessionDate = (dateStr?: string) => {
+  if (!dateStr) return 'Apr 26, 2026';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+    });
+  } catch {
+    return dateStr;
+  }
+};
+
+const formatSessionTime = (timeStr?: string) => {
+  if (!timeStr) return '2:00 PM';
+  try {
+    const parts = timeStr.split(':');
+    if (parts.length >= 2) {
+      let hours = parseInt(parts[0], 10);
+      const minutes = parts[1];
+      if (isNaN(hours)) return timeStr;
+      const ampm = hours >= 12 ? 'PM' : 'AM';
+      hours = hours % 12;
+      hours = hours ? hours : 12;
+      return `${hours}:${minutes} ${ampm}`;
+    }
+    return timeStr;
+  } catch {
+    return timeStr;
+  }
+};
+
+const formatSessionType = (mode?: string, serviceName?: string) => {
+  const raw = mode || serviceName;
+  if (!raw) return 'In-Person';
+  const normalized = raw.toLowerCase().trim();
+  if (normalized === 'in_person' || normalized === 'in-person') return 'In-Person';
+  if (normalized === 'online') return 'Online';
+  return raw
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+};
 
 export interface CancelSessionPopupProps {
   sessionId?: string | number | null;
@@ -16,6 +62,7 @@ const CancelSessionPopup: React.FC<CancelSessionPopupProps> = ({
 }) => {
   const [cancelReason, setCancelReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fetchedSessionData, setFetchedSessionData] = useState<any>(null);
 
   const effectiveSessionId =
     sessionId ||
@@ -24,6 +71,30 @@ const CancelSessionPopup: React.FC<CancelSessionPopupProps> = ({
     sessionData?.therapist_session_id ||
     sessionData?.session_id ||
     sessionData?.patient_id;
+
+  useEffect(() => {
+    if (sessionData || !effectiveSessionId) return;
+    let isMounted = true;
+    const loadSessionDetails = async () => {
+      try {
+        const res = await requestApi({
+          endpoint: `get-session-details/${effectiveSessionId}`,
+          method: 'POST',
+        });
+        if (isMounted && res?.success && res?.data) {
+          setFetchedSessionData(res.data);
+        }
+      } catch (err) {
+        console.error('Error fetching session details in CancelSessionPopup:', err);
+      }
+    };
+    loadSessionDetails();
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionData, effectiveSessionId]);
+
+  const resolvedSessionData = sessionData || fetchedSessionData;
 
   const handleConfirmCancel = async () => {
     if (!effectiveSessionId) {
@@ -61,6 +132,26 @@ const CancelSessionPopup: React.FC<CancelSessionPopupProps> = ({
     }
   };
 
+  const avatarSrc = resolvedSessionData?.profile_image
+    ? resolvedSessionData.profile_image.startsWith('http')
+      ? resolvedSessionData.profile_image
+      : `${Base_image_url}${resolvedSessionData.profile_image}`
+    : 'images/user-sesion-profile.svg';
+
+  const patientName = resolvedSessionData?.name || 'John Doe';
+  const patientAge =
+    resolvedSessionData?.age !== undefined &&
+    resolvedSessionData?.age !== null &&
+    resolvedSessionData?.age !== ''
+      ? `${resolvedSessionData.age} yrs`
+      : '18 yrs';
+  const formattedDate = formatSessionDate(resolvedSessionData?.session_date);
+  const formattedTime = formatSessionTime(resolvedSessionData?.session_start_time);
+  const formattedSessionType = formatSessionType(
+    resolvedSessionData?.session_mode,
+    resolvedSessionData?.service_name
+  );
+
   return (
     <>
       <div className="modal fade" id="cancelSessionModal" tabIndex={-1} aria-hidden="true">
@@ -86,10 +177,17 @@ const CancelSessionPopup: React.FC<CancelSessionPopupProps> = ({
 
               <div className="onyba-cancel-patient-chip">
                 <div className="onyba-cancel-meta-profile">
-                  <img src="images/user-sesion-profile.svg" alt={sessionData?.name || "Patient"} className="onyba-cancel-avatar" />
+                  <img
+                    src={avatarSrc}
+                    alt={patientName}
+                    className="onyba-cancel-avatar"
+                    onError={(e) => {
+                      e.currentTarget.src = 'images/user-sesion-profile.svg';
+                    }}
+                  />
                   <div className="onyba-cancel-profile-text">
-                    <h6>{sessionData?.name || "John Doe"}</h6>
-                    <span>{sessionData?.age ? `${sessionData.age} yrs` : "18 yrs"}</span>
+                    <h6>{patientName}</h6>
+                    <span>{patientAge}</span>
                   </div>
                 </div>
 
@@ -97,8 +195,8 @@ const CancelSessionPopup: React.FC<CancelSessionPopupProps> = ({
                   <span className="onyba-cancel-meta-icon"><img src="images/session-date-time.svg" alt="" /></span>
                   <div className="onyba-cancel-meta-text">
                     <strong>Date & Time</strong>
-                    <span>{sessionData?.session_date ? new Date(sessionData.session_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "Apr 26, 2026"}</span>
-                    <span>{sessionData?.session_start_time || "2:00 PM"}</span>
+                    <span>{formattedDate}</span>
+                    <span>{formattedTime}</span>
                   </div>
                 </div>
 
@@ -106,7 +204,7 @@ const CancelSessionPopup: React.FC<CancelSessionPopupProps> = ({
                   <span className="onyba-cancel-meta-icon"><img src="images/session-type.svg" alt="" /></span>
                   <div className="onyba-cancel-meta-text">
                     <strong>Session Type</strong>
-                    <span className="onyba-cancel-type-badge">{sessionData?.service_name || "In-Person"}</span>
+                    <span className="onyba-cancel-type-badge">{formattedSessionType}</span>
                   </div>
                 </div>
               </div>

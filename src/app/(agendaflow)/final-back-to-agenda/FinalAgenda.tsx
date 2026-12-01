@@ -3358,7 +3358,11 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         </div>
       )}
 
-      <CancelSessionPopup sessionId={session_id} sessionData={sessionData} />
+      <CancelSessionPopup
+        sessionId={session_id}
+        sessionData={sessionData}
+        onSuccess={() => fetchSessionDetails()}
+      />
       <AgendaCalendarPopup
         isOpen={showRescheduleModal}
         onClose={() => setShowRescheduleModal(false)}
