@@ -31,7 +31,7 @@ export default function FcmNotificationListener() {
         const icon =
           payload.notification?.icon ||
           payload.data?.icon ||
-          "/images/ai-summary-icon.svg";
+          "/images/onybalogo.png";
 
         toast(body ? `${title}: ${body}` : title, {
           duration: 5000,

@@ -63,8 +63,10 @@ export const requestFcmToken = async (): Promise<string | null> => {
         }
 
         const registration = await navigator.serviceWorker.register(
-            "/firebase-messaging-sw.js"
+            "/firebase-messaging-sw.js",
+            { updateViaCache: "none" }
         );
+        await registration.update().catch(() => {});
         await navigator.serviceWorker.ready;
 
         const messaging = await getFirebaseMessaging();

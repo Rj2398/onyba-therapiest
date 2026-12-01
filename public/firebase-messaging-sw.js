@@ -13,6 +13,14 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+self.addEventListener("install", () => {
+    self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+    event.waitUntil(self.clients.claim());
+});
+
 messaging.onBackgroundMessage((payload) => {
     console.log("Background Message received:", payload);
 
@@ -23,11 +31,11 @@ messaging.onBackgroundMessage((payload) => {
     const notificationTitle = payload.data?.title || "Onyba Notification";
     const notificationOptions = {
         body: payload.data?.body || "",
-        icon: payload.data?.icon || "/images/ai-summary-icon.svg",
+        icon: payload.data?.icon || "/images/onybalogo.png",
         data: payload.data || {},
     };
 
-    self.registration.showNotification(notificationTitle, notificationOptions);
+    return self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
 self.addEventListener("notificationclick", (event) => {
