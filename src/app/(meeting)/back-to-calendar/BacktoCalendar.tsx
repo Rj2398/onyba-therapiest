@@ -331,28 +331,13 @@ const BacktoCalendarContent = () => {
     endCallTriggeredRef.current = true;
     setIsEndingSession(true);
 
-    // 1. If currently recording voice, stop recording and get the blob
-    let blobToUpload = audioBlob;
-    let transcriptToUpload =
+    // 1. If currently recording voice, stop recording cleanly and await final audio chunk + transcript
+    const transcriptToUpload = (
       transcriptTextRef.current.trim() ||
       transcriptText.trim() ||
-      finalTranscriptRef.current.trim();
+      finalTranscriptRef.current.trim()
+    ).trim();
 
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state !== "inactive"
-    ) {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch (e) {}
-    }
-    if (mediaRecorderRef.current?.stream) {
-      try {
-        mediaRecorderRef.current.stream
-          .getTracks()
-          .forEach((track) => track.stop());
-      } catch (e) {}
-    }
     setIsRecording(false);
     setIsPaused(false);
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
@@ -362,8 +347,52 @@ const BacktoCalendarContent = () => {
       } catch (e) {}
     }
 
-    if (!blobToUpload && audioChunksRef.current.length > 0) {
-      blobToUpload = new Blob(audioChunksRef.current, { type: "audio/webm" });
+    let blobToUpload: Blob | null = audioBlob;
+
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state !== "inactive"
+    ) {
+      blobToUpload = await new Promise<Blob | null>((resolve) => {
+        let resolved = false;
+        const finish = () => {
+          if (resolved) return;
+          resolved = true;
+          if (mediaRecorderRef.current?.stream) {
+            try {
+              mediaRecorderRef.current.stream
+                .getTracks()
+                .forEach((track) => track.stop());
+            } catch (e) {}
+          }
+          const finalBlob =
+            audioChunksRef.current.length > 0
+              ? new Blob(audioChunksRef.current, { type: "audio/webm" })
+              : audioBlob;
+          if (finalBlob) setAudioBlob(finalBlob);
+          resolve(finalBlob || null);
+        };
+
+        mediaRecorderRef.current!.onstop = finish;
+        setTimeout(finish, 1500);
+
+        try {
+          mediaRecorderRef.current!.stop();
+        } catch (e) {
+          finish();
+        }
+      });
+    } else {
+      if (mediaRecorderRef.current?.stream) {
+        try {
+          mediaRecorderRef.current.stream
+            .getTracks()
+            .forEach((track) => track.stop());
+        } catch (e) {}
+      }
+      if (!blobToUpload && audioChunksRef.current.length > 0) {
+        blobToUpload = new Blob(audioChunksRef.current, { type: "audio/webm" });
+      }
     }
 
     const payload = {

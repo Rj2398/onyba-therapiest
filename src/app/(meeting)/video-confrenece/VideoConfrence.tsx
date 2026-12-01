@@ -511,34 +511,50 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     blob: Blob;
     transcript: string;
   }> => {
-    return new Promise((resolve) => {
-      const currentTranscript =
-        transcriptTextRef.current ||
-        finalTranscriptRef.current ||
-        transcriptText ||
-        "Session audio recording transcript.";
+    const currentTranscript = (
+      transcriptTextRef.current ||
+      finalTranscriptRef.current ||
+      transcriptText ||
+      "Session audio recording transcript."
+    ).trim();
 
-      if (
-        mediaRecorderRef.current &&
-        mediaRecorderRef.current.state === "recording"
-      ) {
-        mediaRecorderRef.current.onstop = () => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (e) {}
+    }
+
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state !== "inactive"
+    ) {
+      return new Promise((resolve) => {
+        let resolved = false;
+        const finish = () => {
+          if (resolved) return;
+          resolved = true;
+          if (audioStreamRef.current) {
+            audioStreamRef.current.getTracks().forEach((track) => track.stop());
+          }
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           setAudioBlob(blob);
           resolve({ blob, transcript: currentTranscript });
         };
+
+        mediaRecorderRef.current!.onstop = finish;
+        setTimeout(finish, 1500);
+
         try {
-          mediaRecorderRef.current.stop();
+          mediaRecorderRef.current!.stop();
         } catch (e) {
-          const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-          resolve({ blob, transcript: currentTranscript });
+          finish();
         }
-      } else {
-        const blob =
-          audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
-        resolve({ blob, transcript: currentTranscript });
-      }
-    });
+      });
+    }
+
+    const blob =
+      audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
+    return { blob, transcript: currentTranscript };
   }, [audioBlob, transcriptText]);
 
   // Private Notes State & Rich Text Editor Handlers
@@ -1242,28 +1258,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       "";
 
     try {
-      // 1. Stop voice recording if recording
-      let blobToUpload = audioBlob;
-      let transcriptToUpload =
-        transcriptTextRef.current ||
-        finalTranscriptRef.current ||
-        transcriptText ||
-        "Session audio recording transcript.";
-
-      if (
-        mediaRecorderRef.current &&
-        mediaRecorderRef.current.state === "recording"
-      ) {
-        try {
-          mediaRecorderRef.current.stop();
-        } catch (e) {
-          console.error("Recording stop error:", e);
-        }
-      }
-
-      if (!blobToUpload && audioChunksRef.current.length > 0) {
-        blobToUpload = new Blob(audioChunksRef.current, { type: "audio/webm" });
-      }
+      // 1. Stop voice recording & flush final audio chunk + transcript
+      const { blob: recordedBlob, transcript: recordedTranscript } =
+        await getRecordingData();
+      const blobToUpload = recordedBlob;
+      const transcriptToUpload =
+        recordedTranscript || "Session audio recording transcript.";
 
       // 2. Update Firebase call status to "ended"
       if (sessionId) {
