@@ -303,29 +303,6 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
       } catch (err) { }
     }
 
-    if (
-      typeof window !== "undefined" &&
-      window.opener &&
-      !window.opener.closed
-    ) {
-      try {
-        window.opener.focus();
-        window.close();
-        return;
-      } catch (err) {
-        console.warn("Could not focus or close window opener:", err);
-      }
-    }
-
-    if (
-      typeof document !== "undefined" &&
-      document.referrer &&
-      document.referrer.includes("/video-confrenece")
-    ) {
-      router.back();
-      return;
-    }
-
     const targetUrl = buildVideoCallUrl(true);
     router.push(targetUrl);
   };

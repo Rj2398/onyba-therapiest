@@ -1536,10 +1536,14 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      // Ignore clicks inside our leave popup
+      // Ignore clicks inside our leave popup or any Bootstrap modal/backdrop
       if (
         target.closest("#sessionLeaveConfirmModal") ||
-        target.closest(".ps-leave-session-overlay")
+        target.closest(".ps-leave-session-overlay") ||
+        target.closest("#endSessionModal") ||
+        target.closest("#aiSummaryModal") ||
+        target.closest(".modal") ||
+        target.closest(".modal-backdrop")
       ) {
         return;
       }
@@ -1967,7 +1971,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           {/* Main Video Viewport */}
           <div className="ps-session-video-viewport">
             {/* Top Right Zoom / Small Screen Toggle Button */}
-            <button
+            {/* <button
               type="button"
               onClick={toggleZoomScreen}
               className="ps-session-zoom-top-btn"
@@ -2006,7 +2010,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                   <span>Zoom Screen</span>
                 </>
               )}
-            </button>
+            </button> */}
 
             {primaryRemoteUser ? (
               <RemoteUser
@@ -2477,7 +2481,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
               className="ps-session-dock-btn ps-session-dock-btn-end"
               data-bs-toggle="modal"
               data-bs-target="#endSessionModal"
-              onClick={async () => {
+              onClick={() => {
                 // Stop recording
                 if (
                   mediaRecorderRef.current &&
@@ -2488,31 +2492,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                   } catch (e) {
                     console.error("Recording stop error:", e);
                   }
-                }
-
-                // Update Firebase directly
-                try {
-                  const sessionId = activeSessionId;
-
-                  if (!sessionId) {
-                    console.error("Session ID not found");
-                    return;
-                  }
-
-                  const callDocRef = doc(db, "video_session_calls", sessionId);
-
-                  await setDoc(
-                    callDocRef,
-                    {
-                      status: "ended",
-                      updatedAt: serverTimestamp(),
-                    },
-                    { merge: true }
-                  );
-
-                  console.log("Firebase call status updated: ended");
-                } catch (error) {
-                  console.error("Firebase End Call Error:", error);
                 }
               }}
             >
