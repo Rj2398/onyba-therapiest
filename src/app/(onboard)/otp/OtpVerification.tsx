@@ -6,6 +6,7 @@ import { useAuth } from "@/src/app/UserProvider";
 import { API_BASE_URL } from "@/src/config";
 import { useRouter, useSearchParams } from "next/navigation";
 import { requestApi } from "@/src/utils/api";
+import { requestFcmToken } from "@/src/utils/firebaseConfig";
 
 const OTP_LENGTH = 5;
 const RESEND_SECONDS = 30;
@@ -161,6 +162,20 @@ const OtpVerification = () => {
       setIsVerifying(true);
       setError("");
 
+      let fcmToken = "";
+      try {
+        fcmToken =
+          (await Promise.race([
+            requestFcmToken(),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+          ])) ||
+          (typeof window !== "undefined"
+            ? window.localStorage.getItem("fcm_token") || ""
+            : "");
+      } catch {
+        fcmToken = "";
+      }
+
       const responseData = await requestApi({
         endpoint: "verify-otp",
         method: "POST",
@@ -168,7 +183,7 @@ const OtpVerification = () => {
           emailPhone: emailPhone,
           otp: otpValue,
           type: "therapist",
-          fcm_token: "sdgdfoighdiufhgjdmg5456dgdfhgefhusdfn",
+          fcm_token: fcmToken,
         },
       });
 

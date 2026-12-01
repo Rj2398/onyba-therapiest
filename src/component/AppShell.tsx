@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { usePathname } from 'next/navigation'
 import Sidebar from './Sidebar'
 import Header from './common/Header'
+import FcmNotificationListener from './common/FcmNotificationListener'
 import UserProvider from '../app/UserProvider';
 
 // Pages that should display WITHOUT sidebar and header
@@ -49,6 +50,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <UserProvider>
+      <FcmNotificationListener />
       <div className="gl-dashboard-layout" id="dashboardLayout">
         <Sidebar />
         <div className="gl-main-content-wrapper">
