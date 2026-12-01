@@ -70,9 +70,7 @@ export const requestFcmToken = async (): Promise<string | null> => {
         const messaging = await getFirebaseMessaging();
         if (!messaging) return null;
 
-        const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
         const token = await getToken(messaging, {
-            ...(vapidKey ? { vapidKey } : {}),
             serviceWorkerRegistration: registration,
         });
 
