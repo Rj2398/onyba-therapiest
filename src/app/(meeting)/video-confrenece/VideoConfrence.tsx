@@ -393,7 +393,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     };
   }, [activeSessionId]);
 
-  const startAudioAndTranscriptCapture = useCallback(async () => {
+  const startAudioAndTranscriptCapture = useCallback(async (isCancelled?: () => boolean) => {
     try {
       if (
         typeof window === "undefined" ||
@@ -402,6 +402,10 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         return;
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (isCancelled?.()) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       audioStreamRef.current = stream;
 
       let recordStream: MediaStream = stream;
@@ -412,6 +416,19 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           const audioCtx = new AudioCtx();
           if (audioCtx.state === "suspended") {
             await audioCtx.resume().catch(() => {});
+            const resumeOnGesture = () => {
+              if (audioCtx.state === "suspended") {
+                void audioCtx.resume().catch(() => {});
+              }
+            };
+            window.addEventListener("pointerdown", resumeOnGesture, {
+              once: true,
+              capture: true,
+            });
+            window.addEventListener("keydown", resumeOnGesture, {
+              once: true,
+              capture: true,
+            });
           }
           const destination = audioCtx.createMediaStreamDestination();
           const localSource = audioCtx.createMediaStreamSource(stream);
@@ -426,7 +443,14 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         console.warn("AudioContext mix init fallback to local mic:", mixErr);
       }
 
-      const mediaRecorder = new MediaRecorder(recordStream);
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
+      const mediaRecorder = mimeType
+        ? new MediaRecorder(recordStream, { mimeType })
+        : new MediaRecorder(recordStream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
 
@@ -440,10 +464,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         if (audioChunksRef.current.length > 0) {
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           setAudioBlob(blob);
+          console.log("🎙️ Recording stopped, blob size:", blob.size);
         }
       };
 
       mediaRecorder.start(1000);
+      console.log("🎙️ Mixed audio recording started");
     } catch (err) {
       console.warn(
         "Could not start background audio recording/transcript:",
@@ -481,9 +507,11 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   }, [remoteUsers]);
 
   useEffect(() => {
-    startAudioAndTranscriptCapture();
+    let cancelled = false;
+    void startAudioAndTranscriptCapture(() => cancelled);
 
     return () => {
+      cancelled = true;
       if (
         mediaRecorderRef.current &&
         mediaRecorderRef.current.state !== "inactive"
