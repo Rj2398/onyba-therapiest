@@ -1265,8 +1265,24 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       const transcriptToUpload =
         recordedTranscript || "Session audio recording transcript.";
 
-      // 2. Update Firebase call status to "ended"
       if (sessionId) {
+        // 2. First call store-session-recording API with audio & transcript
+        try {
+          const fallbackBlob =
+            blobToUpload && blobToUpload.size > 0
+              ? blobToUpload
+              : new Blob([""], { type: "audio/webm" });
+
+          const uploadRes = await executeRecordingUpload(
+            fallbackBlob,
+            transcriptToUpload
+          );
+          console.log("store-session-recording API response:", uploadRes);
+        } catch (uploadErr) {
+          console.error("Error uploading recording on leave:", uploadErr);
+        }
+
+        // 3. Update Firebase call status to "ended"
         try {
           const callDocRef = doc(db, "video_session_calls", String(sessionId));
           await setDoc(
@@ -1281,7 +1297,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           console.error("Firebase update ended error:", firebaseErr);
         }
 
-        // 3. Call therapist-end-call and therapist-refresh-token APIs
+        // 4. Call therapist-end-call and therapist-refresh-token APIs
         const payload = {
           therapy_session_id: String(sessionId),
         };
@@ -1305,7 +1321,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           console.error("Error calling therapist-end-call API:", callEndErr);
         }
 
-        // 4. Call session-end API
+        // 5. Call session-end API
         try {
           const res = await requestApi({
             endpoint: "session-end",
@@ -1316,22 +1332,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           console.log("session-end API response:", res);
         } catch (sessionEndErr) {
           console.error("Error calling session-end API:", sessionEndErr);
-        }
-
-        // 5. Upload recording and transcript via store-session-recording API
-        try {
-          const fallbackBlob =
-            blobToUpload && blobToUpload.size > 0
-              ? blobToUpload
-              : new Blob([""], { type: "audio/webm" });
-
-          const uploadRes = await executeRecordingUpload(
-            fallbackBlob,
-            transcriptToUpload
-          );
-          console.log("store-session-recording API response:", uploadRes);
-        } catch (uploadErr) {
-          console.error("Error uploading recording on leave:", uploadErr);
         }
 
         // 6. Clean up localStorage / sessionStorage

@@ -399,55 +399,7 @@ const BacktoCalendarContent = () => {
       therapy_session_id: String(rawSessionId),
     };
 
-    // 2. Update Firebase call status to "ended"
-    try {
-      const callDocRef = doc(db, "video_session_calls", String(rawSessionId));
-      await setDoc(
-        callDocRef,
-        {
-          status: "ended",
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    } catch (firebaseErr) {
-      console.error("Firebase update ended error:", firebaseErr);
-    }
-
-    // 3. Call therapist-end-call and therapist-refresh-token
-    try {
-      await Promise.allSettled([
-        requestApi({
-          endpoint: "therapist-end-call",
-          method: "POST",
-          data: payload,
-          isFormData: false,
-        }),
-        requestApi({
-          endpoint: "therapist-refresh-token",
-          method: "POST",
-          data: payload,
-          isFormData: false,
-        }),
-      ]);
-    } catch (err) {
-      console.error("Error calling therapist-end-call / refresh-token:", err);
-    }
-
-    // 4. Call session-end
-    try {
-      const res = await requestApi({
-        endpoint: "session-end",
-        method: "POST",
-        data: payload,
-        isFormData: false,
-      });
-      console.log("session-end API response:", res);
-    } catch (err) {
-      console.error("Error calling session-end API:", err);
-    }
-
-    // 5. Call store-session-recording
+    // 2. First call store-session-recording API with audio & transcript
     try {
       const fallbackBlob =
         blobToUpload && blobToUpload.size > 0
@@ -467,6 +419,54 @@ const BacktoCalendarContent = () => {
         "Error in executeRecordingUpload during auto-end:",
         uploadErr
       );
+    }
+
+    // 3. Update Firebase call status to "ended"
+    try {
+      const callDocRef = doc(db, "video_session_calls", String(rawSessionId));
+      await setDoc(
+        callDocRef,
+        {
+          status: "ended",
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (firebaseErr) {
+      console.error("Firebase update ended error:", firebaseErr);
+    }
+
+    // 4. Call therapist-end-call and therapist-refresh-token
+    try {
+      await Promise.allSettled([
+        requestApi({
+          endpoint: "therapist-end-call",
+          method: "POST",
+          data: payload,
+          isFormData: false,
+        }),
+        requestApi({
+          endpoint: "therapist-refresh-token",
+          method: "POST",
+          data: payload,
+          isFormData: false,
+        }),
+      ]);
+    } catch (err) {
+      console.error("Error calling therapist-end-call / refresh-token:", err);
+    }
+
+    // 5. Call session-end
+    try {
+      const res = await requestApi({
+        endpoint: "session-end",
+        method: "POST",
+        data: payload,
+        isFormData: false,
+      });
+      console.log("session-end API response:", res);
+    } catch (err) {
+      console.error("Error calling session-end API:", err);
     }
 
     // 6. Clean up localStorage
