@@ -19,6 +19,14 @@ import { requestApi } from "@/src/utils/api";
 import { Base_image_url } from "@/src/config";
 import { db } from "@/src/utils/firebaseConfig";
 import {
+  createLiveWhisperSession,
+  preloadWhisperModel,
+  type LiveWhisperSession,
+} from "@/src/utils/browserWhisper";
+import SpeechRecognition, {
+  useSpeechRecognition,
+} from "react-speech-recognition";
+import {
   collection,
   addDoc,
   updateDoc,
@@ -295,8 +303,23 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const recognitionRef = useRef<any>(null);
   const transcriptTextRef = useRef<string>("");
   const finalTranscriptRef = useRef<string>("");
+  const liveWhisperRef = useRef<LiveWhisperSession | null>(null);
   const [transcriptText, setTranscriptText] = useState<string>("");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+
+  const {
+    transcript: liveSpeechTranscript,
+    resetTranscript,
+    browserSupportsSpeechRecognition,
+  } = useSpeechRecognition();
+
+  useEffect(() => {
+    if (liveSpeechTranscript) {
+      setTranscriptText(liveSpeechTranscript);
+      transcriptTextRef.current = liveSpeechTranscript;
+      finalTranscriptRef.current = liveSpeechTranscript;
+    }
+  }, [liveSpeechTranscript]);
 
   //started call inlilzie
   const activeSessionId = String(
@@ -396,6 +419,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       )
         return;
 
+      preloadWhisperModel();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioStreamRef.current = stream;
 
@@ -403,70 +427,38 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
 
-      const SpeechRecognition =
-        (window as any).SpeechRecognition ||
-        (window as any).webkitSpeechRecognition;
+      liveWhisperRef.current = createLiveWhisperSession({
+        onTranscript: (fullText) => {
+          if (!transcriptTextRef.current || liveWhisperRef.current) {
+            setTranscriptText(fullText);
+            transcriptTextRef.current = fullText;
+            finalTranscriptRef.current = fullText;
+          }
+        },
+      });
 
-      if (SpeechRecognition) {
+      resetTranscript();
+      if (browserSupportsSpeechRecognition) {
         try {
-          const recognition = new SpeechRecognition();
-          recognition.continuous = true;
-          recognition.interimResults = true;
-          recognition.lang =
-            typeof navigator !== "undefined" && navigator.language
-              ? navigator.language
-              : "en-US";
-
-          recognition.onresult = (event: any) => {
-            let interim = "";
-            for (let i = event.resultIndex; i < event.results.length; ++i) {
-              const piece = event.results[i][0].transcript;
-              if (event.results[i].isFinal) {
-                finalTranscriptRef.current +=
-                  (finalTranscriptRef.current ? " " : "") + piece.trim();
-              } else {
-                interim += (interim ? " " : "") + piece.trim();
-              }
-            }
-            const fullTranscript = [finalTranscriptRef.current, interim]
-              .filter(Boolean)
-              .join(" ")
-              .trim();
-
-            setTranscriptText(fullTranscript);
-            transcriptTextRef.current = fullTranscript;
-          };
-
-          recognition.onend = () => {
-            if (
-              mediaRecorderRef.current &&
-              mediaRecorderRef.current.state === "recording"
-            ) {
-              try {
-                recognition.start();
-              } catch (e) { }
-            }
-          };
-
-          recognition.start();
-          recognitionRef.current = recognition;
+          void SpeechRecognition.startListening({ continuous: true });
         } catch (e) {
-          console.error("Speech recognition error:", e);
+          console.error("react-speech-recognition start error:", e);
         }
       }
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
           audioChunksRef.current.push(event.data);
+          if (!liveSpeechTranscript) {
+            void liveWhisperRef.current?.processChunks(audioChunksRef.current);
+          }
         }
       };
 
       mediaRecorder.onstop = () => {
-        if (recognitionRef.current) {
-          try {
-            recognitionRef.current.stop();
-          } catch (e) { }
-        }
+        try {
+          void SpeechRecognition.stopListening();
+        } catch (e) { }
         if (audioChunksRef.current.length > 0) {
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           setAudioBlob(blob);
@@ -480,17 +472,15 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         err
       );
     }
-  }, []);
+  }, [browserSupportsSpeechRecognition, resetTranscript]);
 
   useEffect(() => {
     startAudioAndTranscriptCapture();
 
     return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch (e) { }
-      }
+      try {
+        void SpeechRecognition.stopListening();
+      } catch (e) { }
       if (
         mediaRecorderRef.current &&
         mediaRecorderRef.current.state !== "inactive"
@@ -511,24 +501,24 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     blob: Blob;
     transcript: string;
   }> => {
-    const currentTranscript = (
+    const rawSpoken = (
       transcriptTextRef.current ||
       finalTranscriptRef.current ||
       transcriptText ||
-      "Session audio recording transcript."
+      ""
     ).trim();
 
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch (e) {}
-    }
+    try {
+      await SpeechRecognition.stopListening();
+    } catch (e) {}
+
+    let finalBlob: Blob;
 
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
     ) {
-      return new Promise((resolve) => {
+      finalBlob = await new Promise<Blob>((resolve) => {
         let resolved = false;
         const finish = () => {
           if (resolved) return;
@@ -538,7 +528,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           }
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           setAudioBlob(blob);
-          resolve({ blob, transcript: currentTranscript });
+          resolve(blob);
         };
 
         mediaRecorderRef.current!.onstop = finish;
@@ -550,11 +540,31 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           finish();
         }
       });
+    } else {
+      finalBlob =
+        audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
     }
 
-    const blob =
-      audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
-    return { blob, transcript: currentTranscript };
+    let finalSpoken = (
+      transcriptTextRef.current ||
+      finalTranscriptRef.current ||
+      transcriptText ||
+      ""
+    ).trim();
+
+    if (!finalSpoken && liveWhisperRef.current && audioChunksRef.current.length > 0) {
+      const flushed = await liveWhisperRef.current.flushFinal(audioChunksRef.current);
+      if (flushed) {
+        finalSpoken = flushed;
+        setTranscriptText(flushed);
+        transcriptTextRef.current = flushed;
+      }
+    }
+
+    return {
+      blob: finalBlob,
+      transcript: finalSpoken || "Session audio recording transcript.",
+    };
   }, [audioBlob, transcriptText]);
 
   // Private Notes State & Rich Text Editor Handlers
