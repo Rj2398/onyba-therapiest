@@ -10,7 +10,7 @@ const navItems = [
   { href: '/agenda', icon: '/images/sidebar/4.svg', label: 'Agenda' },
   { href: '/patient', icon: '/images/sidebar/2.svg', label: 'Patients' },
   { href: '/clinic-patients', icon: '/images/sidebar/3.svg', label: 'Clinic Patients' },
-  { href: '/earning', icon: '/images/sidebar/5.svg', label: 'Earnings & Reports' },
+  { href: '/earning', icon: '/images/sidebar/euro.svg', label: 'Earnings & Reports' },
   { href: '/personal-profile', icon: '/images/sidebar/6.svg', label: 'Profile' },
   {
     href: '#',

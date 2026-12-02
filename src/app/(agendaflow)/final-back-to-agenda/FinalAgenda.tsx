@@ -121,12 +121,13 @@ const getSessionDateTime = (
 const formatCurrencyValue = (val: any) => {
   if (val === undefined || val === null || val === "") return "";
   const str = String(val).trim();
-  if (str.startsWith("$")) return str;
+  if (str.startsWith("€")) return str;
+  if (str.startsWith("$")) return `€${str.slice(1)}`;
   const num = Number(str);
   if (!isNaN(num)) {
-    return `$${num.toFixed(2)}`;
+    return `€${num.toFixed(2)}`;
   }
-  return `$${str}`;
+  return `€${str}`;
 };
 
 const formatStatus = (status?: string) => {
@@ -1325,6 +1326,17 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     (typeof currentFeedback === "string" ? currentFeedback : "") ||
     "";
 
+  const paymentDetails = Array.isArray(sessionData?.payment_details)
+    ? sessionData.payment_details[0]
+    : sessionData?.payment_details;
+  const additionalServices =
+    Array.isArray(paymentDetails?.additional_services) &&
+      paymentDetails.additional_services.length > 0
+      ? paymentDetails.additional_services
+      : Array.isArray(sessionData?.additional_services)
+        ? sessionData.additional_services
+        : [];
+
   return (
     <>
       <main className="gl-content-body">
@@ -1646,7 +1658,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                 Session Price -:{" "}
                 <span>
                   {formatCurrencyValue(sessionData?.session_price) ||
-                    "$1730.00"}
+                    "€1730.00"}
                 </span>
               </div>
               <div className="dbt-pcard-info-row">
@@ -2258,7 +2270,9 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       >
                         <span className="ony-summary-v2-tag-text">
                           {srv.service_name || srv.name}{" "}
-                          {srv.service_price ? `($${srv.service_price})` : ""}
+                          {srv.service_price
+                            ? `(${formatCurrencyValue(srv.service_price)})`
+                            : ""}
                         </span>
                       </div>
                     )
@@ -3156,83 +3170,39 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     </span>
                   </div>
 
-                  <div className="pfd-data-row-align-start">
-                    <div className="pfd-text-column">
-                      <span className="pfd-label-main">Service Added</span>
-                      {(() => {
-                        const pDetails = Array.isArray(
-                          sessionData?.payment_details
-                        )
-                          ? sessionData.payment_details[0]
-                          : sessionData?.payment_details;
-                        const addServices =
-                          pDetails?.additional_services &&
-                            Array.isArray(pDetails.additional_services) &&
-                            pDetails.additional_services.length > 0
-                            ? pDetails.additional_services
-                            : Array.isArray(sessionData?.additional_services) &&
-                              sessionData.additional_services.length > 0
-                              ? sessionData.additional_services
-                              : [];
-
-                        if (addServices.length > 0) {
-                          return addServices.map((srv: any, idx: number) => (
-                            <span
-                              key={srv.id || srv.service_id || idx}
-                              className="pfd-label-sub"
-                              style={{ display: "block" }}
-                            >
-                              -1st {srv.service_name || srv.name} Session
-                            </span>
-                          ));
-                        }
-
-                        return (
-                          <span className="pfd-label-sub">
-                            -1st {sessionData?.service_name || "Adult"} Session
+                  {additionalServices.length > 0 && (
+                    <div className="pfd-data-row-align-start">
+                      <div className="pfd-text-column">
+                        <span className="pfd-label-main">Service Added</span>
+                        {additionalServices.map((srv: any, idx: number) => (
+                          <span
+                            key={srv.id || srv.service_id || idx}
+                            className="pfd-label-sub"
+                            style={{ display: "block" }}
+                          >
+                            -1st {srv.service_name || srv.name} Session
                           </span>
-                        );
-                      })()}
+                        ))}
+                      </div>
+                      <div
+                        className="pfd-value-column"
+                        style={{ textAlign: "right" }}
+                      >
+                        {additionalServices.map((srv: any, idx: number) => (
+                          <span
+                            key={srv.id || srv.service_id || idx}
+                            className="pfd-value-text"
+                            style={{ display: "block" }}
+                          >
+                            +
+                            {formatCurrencyValue(
+                              srv.service_price || srv.price || 0
+                            )}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                    <div
-                      className="pfd-value-column"
-                      style={{ textAlign: "right" }}
-                    >
-                      {(() => {
-                        const pDetails = Array.isArray(
-                          sessionData?.payment_details
-                        )
-                          ? sessionData.payment_details[0]
-                          : sessionData?.payment_details;
-                        const addServices =
-                          pDetails?.additional_services &&
-                            Array.isArray(pDetails.additional_services) &&
-                            pDetails.additional_services.length > 0
-                            ? pDetails.additional_services
-                            : Array.isArray(sessionData?.additional_services) &&
-                              sessionData.additional_services.length > 0
-                              ? sessionData.additional_services
-                              : [];
-
-                        if (addServices.length > 0) {
-                          return addServices.map((srv: any, idx: number) => (
-                            <span
-                              key={srv.id || srv.service_id || idx}
-                              className="pfd-value-text"
-                              style={{ display: "block" }}
-                            >
-                              +
-                              {formatCurrencyValue(
-                                srv.service_price || srv.price || 0
-                              )}
-                            </span>
-                          ));
-                        }
-
-                        return <span className="pfd-value-text">+$50.00</span>;
-                      })()}
-                    </div>
-                  </div>
+                  )}
                 </div>
               </div>
 

@@ -3,13 +3,19 @@ import React, { useState, useEffect } from "react";
 import earningData from "@/src/data/earningData.json";
 import Pagination from "@/src/component/common/Pagintion";
 import { requestApi } from "@/src/utils/api";
-import { formatCurrency } from "@/src/config";
+import { formatCurrency as formatBaseCurrency } from "@/src/config";
 import toast from "react-hot-toast";
 
 import DateRangePicker from "@/src/component/DateRangePicker";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
+
+const formatCurrency = (
+  value: Parameters<typeof formatBaseCurrency>[0],
+  fallback: string
+) =>
+  formatBaseCurrency(value, fallback.replace(/^\$/, "€")).replace(/^\$/, "€");
 
 const EarningReport = () => {
   const [searchQuery, setSearchQuery] = useState("");
@@ -150,8 +156,8 @@ const EarningReport = () => {
         const items = Array.isArray(resData?.data)
           ? resData.data
           : Array.isArray(resData)
-          ? resData
-          : [];
+            ? resData
+            : [];
         setLedgerList(items);
         setIsLedgerLoaded(true);
 
@@ -159,8 +165,8 @@ const EarningReport = () => {
           items.length === 0
             ? 0
             : resData?.last_page ||
-              resData?.pagination?.last_page ||
-              Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
+            resData?.pagination?.last_page ||
+            Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
         setLedgerTotalPages(pages || 0);
       }
     } catch (error) {
@@ -238,9 +244,9 @@ const EarningReport = () => {
   const paginatedLedger =
     ledgerMockTotalPages > 0
       ? filteredLedger.slice(
-          (validLedgerPage - 1) * ITEMS_PER_PAGE,
-          validLedgerPage * ITEMS_PER_PAGE
-        )
+        (validLedgerPage - 1) * ITEMS_PER_PAGE,
+        validLedgerPage * ITEMS_PER_PAGE
+      )
       : [];
 
   const displayLedger = isLedgerLoaded ? ledgerList : paginatedLedger;
@@ -279,8 +285,8 @@ const EarningReport = () => {
         const items = Array.isArray(resData?.data)
           ? resData.data
           : Array.isArray(resData)
-          ? resData
-          : [];
+            ? resData
+            : [];
         setRemunInvoices(items);
         setIsRemunLoaded(true);
 
@@ -288,8 +294,8 @@ const EarningReport = () => {
           items.length === 0
             ? 0
             : resData?.last_page ||
-              resData?.pagination?.last_page ||
-              Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
+            resData?.pagination?.last_page ||
+            Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
         setRemunTotalPages(pages || 0);
       }
     } catch (error) {
@@ -304,29 +310,37 @@ const EarningReport = () => {
     fetchPreviousMonthInvoices();
   }, [remunPage, remunDateRange]);
 
-  // get-monthly-bill-summary API states
+  // Current month invoice API states
   const [monthlyBillSummaryData, setMonthlyBillSummaryData] =
     useState<any>(null);
   const [isLoadingMonthlyBill, setIsLoadingMonthlyBill] =
     useState<boolean>(true);
+  const [monthlyBillBonus, setMonthlyBillBonus] = useState("0");
+  const [isEditingBonus, setIsEditingBonus] = useState(false);
 
   const fetchMonthlyBillSummary = async () => {
     try {
       setIsLoadingMonthlyBill(true);
       const response = await requestApi({
-        endpoint: "get-monthly-bill-summary",
+        endpoint: "get-current-month-invoice",
         method: "POST",
       });
-      console.log("get-monthly-bill-summary response:", response);
+      console.log("get-current-month-invoice response:", response);
       if (
         response &&
-        (response.success || response.code === 200 || response.status)
+        (response.success ||
+          response.code === 200 ||
+          response.status ||
+          response.data)
       ) {
         const data = response.data || response;
         setMonthlyBillSummaryData(data);
+        if (data.bonus !== undefined && data.bonus !== null) {
+          setMonthlyBillBonus(String(data.bonus));
+        }
       }
     } catch (error) {
-      console.error("Error fetching monthly bill summary:", error);
+      console.error("Error fetching current month invoice:", error);
     } finally {
       setIsLoadingMonthlyBill(false);
     }
@@ -336,68 +350,55 @@ const EarningReport = () => {
     fetchMonthlyBillSummary();
   }, []);
 
-  // Summary calculation based on get-monthly-bill-summary API (defaulting to 0 for new accounts)
+  // Summary values from the current month invoice API
   const mbTotalSessions = monthlyBillSummaryData?.total_sessions ?? 0;
 
   const mbSubtotal =
+    monthlyBillSummaryData?.session_fees ??
     monthlyBillSummaryData?.total_session_amount ??
     monthlyBillSummaryData?.subtotal ??
     0;
 
   const mbPatientPaid =
+    monthlyBillSummaryData?.total_patient_paid ??
     monthlyBillSummaryData?.total_paid_amount ??
     monthlyBillSummaryData?.patient_paid ??
     0;
 
-  const mbBonus = monthlyBillSummaryData?.bonus ?? 0;
-
-  const mbTaxRate =
-    monthlyBillSummaryData?.tax_percentage ??
-    monthlyBillSummaryData?.tax_rate ??
-    0;
+  const mbBonus = Number(monthlyBillBonus) || 0;
+  const originalBonus = Number(monthlyBillSummaryData?.bonus ?? 0) || 0;
 
   const mbTaxDeductions =
     monthlyBillSummaryData?.tax_deduction ??
     monthlyBillSummaryData?.tax_deductions ??
     0;
 
-  const mbTotalAmount =
-    monthlyBillSummaryData?.total_amount ??
+  const calculatedTotalAmount =
     Number(mbSubtotal || 0) +
-      Number(mbBonus || 0) -
-      Number(mbTaxDeductions || 0);
+    Number(mbBonus || 0) -
+    Number(mbTaxDeductions || 0);
+  const hasBonusChanged = mbBonus !== originalBonus;
+  const mbTotalAmount =
+    !hasBonusChanged &&
+      monthlyBillSummaryData?.total_amount !== undefined &&
+      monthlyBillSummaryData?.total_amount !== null
+      ? Number(monthlyBillSummaryData.total_amount)
+      : calculatedTotalAmount;
 
   const handleSubmitMonthlyBill = async () => {
     try {
       setIsSubmittingBill(true);
       const payload = new FormData();
-      payload.append("total_amount", String(mbTotalAmount));
-      payload.append("tax_rate", String(mbTaxRate));
-      payload.append("tax_deductions", String(mbTaxDeductions));
-      payload.append("patient_paid", String(mbPatientPaid));
       payload.append("bonus", String(mbBonus));
 
-      // Extract session_ids from get-monthly-bill-summary and format as comma-separated string (e.g. "52,55,56")
-      const sessionIdsArray =
-        monthlyBillSummaryData?.session_ids ||
-        monthlyBillSummaryData?.therapy_session_ids ||
-        [];
-
-      const sessionIdsStr = Array.isArray(sessionIdsArray)
-        ? sessionIdsArray.join(",")
-        : String(sessionIdsArray || "");
-
-      payload.append("therapy_session_ids", sessionIdsStr);
-      payload.append("session_ids", sessionIdsStr);
-
       const response = await requestApi({
-        endpoint: "submit-monthly-bill",
+        endpoint: "submit-current-month-invoice",
         method: "POST",
         data: payload,
         isFormData: true,
       });
 
-      console.log("submit-monthly-bill response:", response);
+      console.log("submit-current-month-invoice response:", response);
 
       if (
         response &&
@@ -413,8 +414,8 @@ const EarningReport = () => {
       console.error("Error submitting monthly bill:", error);
       toast.error(
         error?.response?.data?.message ||
-          error?.message ||
-          "Failed to submit current month invoice."
+        error?.message ||
+        "Failed to submit current month invoice."
       );
     } finally {
       setIsSubmittingBill(false);
@@ -464,21 +465,21 @@ const EarningReport = () => {
   const displayRemun = isRemunLoaded
     ? remunInvoices
     : earningData.previousRemuneration.slice(
-        (remunPage - 1) * ITEMS_PER_PAGE,
-        remunPage * ITEMS_PER_PAGE
-      );
+      (remunPage - 1) * ITEMS_PER_PAGE,
+      remunPage * ITEMS_PER_PAGE
+    );
   const displayRemunTotalPages = isRemunLoaded
     ? remunTotalPages
     : earningData.previousRemuneration.length > 0
-    ? Math.ceil(earningData.previousRemuneration.length / ITEMS_PER_PAGE)
-    : 0;
+      ? Math.ceil(earningData.previousRemuneration.length / ITEMS_PER_PAGE)
+      : 0;
 
   const handleExport = () => {
     const rowsToExport =
       selectedPatients.length > 0
         ? displayLedger.filter((session: any) =>
-            selectedPatients.includes(session.id)
-          )
+          selectedPatients.includes(session.id)
+        )
         : displayLedger;
 
     if (!rowsToExport || rowsToExport.length === 0) {
@@ -526,9 +527,11 @@ const EarningReport = () => {
         "—";
       const paymentStatus =
         typeof rawStatus === "number" ||
-        (!isNaN(Number(rawStatus)) && !String(rawStatus).includes("$"))
-          ? formatCurrency(rawStatus, "$0")
-          : rawStatus;
+          (!isNaN(Number(rawStatus)) && !String(rawStatus).includes("$"))
+          ? formatCurrency(rawStatus, "€0")
+          : typeof rawStatus === "string"
+            ? rawStatus.replace(/\$/g, "€")
+            : rawStatus;
 
       return {
         "History No.": historyNo,
@@ -582,7 +585,7 @@ const EarningReport = () => {
 
   const totalEarningsVal = isCardsLoading
     ? "..."
-    : formatCurrency(earningCards?.total_earnings, "$0");
+    : formatCurrency(earningCards?.total_earnings, "€0");
 
   const totalEarningsTrend = isCardsLoading
     ? "..."
@@ -590,7 +593,7 @@ const EarningReport = () => {
 
   const netEarningVal = isCardsLoading
     ? "..."
-    : formatCurrency(earningCards?.net_earnings, "$0");
+    : formatCurrency(earningCards?.net_earnings, "€0");
 
   const netEarningTrend = isCardsLoading
     ? "..."
@@ -605,7 +608,7 @@ const EarningReport = () => {
 
   const sessionsThisMonthSubtext = isCardsLoading
     ? "..."
-    : `Avg ${formatCurrency(sessionThisMonthData?.average ?? 0, "$0")}/session`;
+    : `Avg ${formatCurrency(sessionThisMonthData?.average ?? 0, "€0")}/session`;
 
   const pendingPaymentsData =
     earningCards?.pending_payments ??
@@ -615,15 +618,14 @@ const EarningReport = () => {
 
   const pendingPaymentsVal = isCardsLoading
     ? "..."
-    : formatCurrency(pendingPaymentsData?.amount, "$0");
+    : formatCurrency(pendingPaymentsData?.amount, "€0");
 
   const pendingDayCycle = pendingPaymentsData?.day_cycle ?? 15;
   const pendingCount = pendingPaymentsData?.count ?? 0;
   const pendingPaymentsSubtext = isCardsLoading
     ? "..."
-    : `${pendingCount} ${
-        pendingCount === 1 ? "session" : "sessions"
-      } · ${pendingDayCycle}-day cycle`;
+    : `${pendingCount} ${pendingCount === 1 ? "session" : "sessions"
+    } · ${pendingDayCycle}-day cycle`;
 
   const reservedSessionsData =
     earningCards?.reserved_sessions ??
@@ -632,14 +634,13 @@ const EarningReport = () => {
 
   const reservedRevenueVal = isCardsLoading
     ? "..."
-    : formatCurrency(reservedSessionsData?.amount, "$0");
+    : formatCurrency(reservedSessionsData?.amount, "€0");
 
   const reservedRevenueCount = reservedSessionsData?.count ?? 0;
   const reservedRevenueSubtext = isCardsLoading
     ? "..."
-    : `${reservedRevenueCount} upcoming ${
-        reservedRevenueCount === 1 ? "session" : "sessions"
-      }`;
+    : `${reservedRevenueCount} upcoming ${reservedRevenueCount === 1 ? "session" : "sessions"
+    }`;
 
   return (
     <>
@@ -782,9 +783,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -796,11 +796,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "Credit Card"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Credit Card"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -812,9 +811,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "Cash" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Cash" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -826,11 +824,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "Bank Transfer"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Bank Transfer"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -842,11 +839,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "TPV Virtual (QR)"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "TPV Virtual (QR)"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -873,9 +869,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          statusFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${statusFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -887,9 +882,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          statusFilter === "Paid" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${statusFilter === "Paid" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -901,11 +895,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          statusFilter === "Partially Paid"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${statusFilter === "Partially Paid"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -935,9 +928,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionModeFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -949,9 +941,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionModeFilter === "Online" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "Online" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -963,11 +954,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionModeFilter === "In-person"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "In-person"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -997,9 +987,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1011,9 +1000,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Adult" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Adult" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1025,9 +1013,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Couple" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Couple" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1039,9 +1026,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Child" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Child" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1053,9 +1039,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Family" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Family" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1067,11 +1052,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Coaching"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Coaching"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1223,19 +1207,30 @@ const EarningReport = () => {
                         session.session_date ||
                         (session.created_at
                           ? new Date(session.created_at).toLocaleDateString(
-                              "en-US",
-                              {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                              }
-                            )
+                            "en-US",
+                            {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            }
+                          )
                           : "");
                       const mode =
                         session.session_mode ||
                         session.sessionMode ||
                         session.mode ||
                         "Online";
+                      const normalizedMode = String(mode)
+                        .trim()
+                        .replace(/[_-]+/g, " ")
+                        .replace(/\s+/g, " ");
+                      const modeLabel = normalizedMode.replace(
+                        /\b\w/g,
+                        (letter) => letter.toUpperCase()
+                      );
+                      const modeClass = normalizedMode
+                        .toLowerCase()
+                        .replace(/\s+/g, "-");
                       const paymentType =
                         session.payment_type || session.paymentType || "—";
                       const rawStatus =
@@ -1247,16 +1242,18 @@ const EarningReport = () => {
                         "—";
                       const paymentStatus =
                         typeof rawStatus === "number" ||
-                        (!isNaN(Number(rawStatus)) &&
-                          !String(rawStatus).includes("$"))
-                          ? formatCurrency(rawStatus, "$0")
-                          : rawStatus;
+                          (!isNaN(Number(rawStatus)) &&
+                            !String(rawStatus).includes("$"))
+                          ? formatCurrency(rawStatus, "€0")
+                          : typeof rawStatus === "string"
+                            ? rawStatus.replace(/\$/g, "€")
+                            : rawStatus;
                       const patientId = session.patient_id || session.id;
                       const invoiceUrl =
                         session.invoice_url ||
                         session.invoice_pdf ||
                         session.invoice ||
-                        "/invoices/dummy-invoice.pdf";
+                        null;
 
                       return (
                         <tr className="dbt-table-row" key={sessionId}>
@@ -1302,35 +1299,52 @@ const EarningReport = () => {
                           </td>
                           <td>
                             <span
-                              className={`status ${String(mode)
-                                .toLowerCase()
-                                .replace(/\s+/g, "-")}`}
+                              className={`status ${modeClass}`}
                             >
                               <span></span>
-                              {mode}
+                              {modeLabel}
                             </span>
                           </td>
                           <td className="dbt4-regular-cell">{paymentType}</td>
                           <td>{paymentStatus}</td>
                           <td>
                             <Link
-                              href={`/patient-profile${
-                                patientId ? `?id=${patientId}` : ""
-                              }`}
+                              href={`/patient-profile${patientId ? `?id=${patientId}` : ""
+                                }`}
                               className="earnig-view-btn"
                             >
                               View Details
                             </Link>
                           </td>
                           <td>
-                            <a
-                              href={invoiceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="earnig-view-btn"
-                            >
-                              View
-                            </a>
+                            {invoiceUrl ? (
+                              <a
+                                href={invoiceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="earnig-view-btn"
+                              >
+                                View
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                className="earnig-view-btn"
+                                disabled
+                                aria-label="Invoice unavailable"
+                                style={{
+                                  border: "1px solid #4c2834",
+                                  padding: "10px 20px",
+                                  color: "#999",
+                                  borderRadius: "20px",
+                                  background: "transparent",
+                                  cursor: "not-allowed",
+                                  opacity: 0.6,
+                                }}
+                              >
+                                View
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1381,8 +1395,8 @@ const EarningReport = () => {
                 {isSubmittingBill
                   ? "Submitting..."
                   : monthlyBillSummaryData?.is_invoice_submitted
-                  ? "Invoice Submitted"
-                  : "Submit Current Month Invoice to Admin"}
+                    ? "Invoice Submitted"
+                    : "Submit Current Month Invoice to Admin"}
               </button>
             </div>
 
@@ -1399,7 +1413,7 @@ const EarningReport = () => {
                 <span className="mbs-value-col">
                   {isLoadingMonthlyBill
                     ? "..."
-                    : formatCurrency(mbSubtotal, "$0.00")}
+                    : formatCurrency(mbSubtotal, "€0.00")}
                 </span>
               </div>
 
@@ -1408,16 +1422,92 @@ const EarningReport = () => {
                 <span className="mbs-value-col">
                   {isLoadingMonthlyBill
                     ? "..."
-                    : formatCurrency(mbPatientPaid, "$0.00")}
+                    : formatCurrency(mbPatientPaid, "€0.00")}
                 </span>
               </div>
 
               <div className="mbs-statement-line">
                 <span className="mbs-label-col">Bonus</span>
-                <span className="mbs-value-col">
+                <span
+                  className="mbs-value-col"
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    alignItems: "center",
+                    gap: "8px",
+                  }}
+                >
                   {isLoadingMonthlyBill
                     ? "..."
-                    : formatCurrency(mbBonus, "$0.00")}
+                    : isEditingBonus ? (
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={monthlyBillBonus}
+                        onChange={(event) =>
+                          setMonthlyBillBonus(event.target.value)
+                        }
+                        aria-label="Bonus"
+                        autoFocus
+                        style={{
+                          width: "120px",
+                          textAlign: "right",
+                        }}
+                      />
+                    ) : (
+                      <span>{formatCurrency(mbBonus, "€0.00")}</span>
+                    )}
+                  {!isLoadingMonthlyBill && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingBonus((editing) => !editing)}
+                      aria-label={
+                        isEditingBonus ? "Finish editing bonus" : "Edit bonus"
+                      }
+                      title={isEditingBonus ? "Done" : "Edit bonus"}
+                      style={{
+                        border: 0,
+                        padding: 0,
+                        background: "transparent",
+                        color: "inherit",
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                      }}
+                    >
+                      {isEditingBonus ? (
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m5 12 4 4L19 6" />
+                        </svg>
+                      ) : (
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                        </svg>
+                      )}
+                    </button>
+                  )}
                 </span>
               </div>
 
@@ -1426,7 +1516,7 @@ const EarningReport = () => {
                 <span className="mbs-value-col">
                   {isLoadingMonthlyBill
                     ? "..."
-                    : formatCurrency(mbTaxDeductions, "$0.00")}
+                    : formatCurrency(mbTaxDeductions, "€0.00")}
                 </span>
               </div>
             </div>
@@ -1436,7 +1526,7 @@ const EarningReport = () => {
               <span className="mbs-total-value">
                 {isLoadingMonthlyBill
                   ? "..."
-                  : formatCurrency(mbTotalAmount, "$0.00")}
+                  : formatCurrency(mbTotalAmount, "€0.00")}
               </span>
             </div>
           </div>
@@ -1463,8 +1553,8 @@ const EarningReport = () => {
                   <button className="dbt4-filter-dropdown" type="button">
                     {remunDateRange.startDate && remunDateRange.endDate
                       ? `${formatApiDate(
-                          remunDateRange.startDate
-                        )} - ${formatApiDate(remunDateRange.endDate)}`
+                        remunDateRange.startDate
+                      )} - ${formatApiDate(remunDateRange.endDate)}`
                       : "Date Range"}{" "}
                     <span className="dbt4-cal-icon">
                       <img src="/images/date-icon.svg" alt="" />
@@ -1542,22 +1632,22 @@ const EarningReport = () => {
                       const sessions = remun.sessions ?? 0;
                       const totalAmount = formatCurrency(
                         remun.total_amount ?? remun.totalAmount,
-                        "$0"
+                        "€0"
                       );
                       const grossEarnings = formatCurrency(
                         remun.gross_earnings ?? remun.grossEarning,
-                        "$0"
+                        "€0"
                       );
                       const taxDeductions =
                         remun.tax_deductions !== undefined &&
-                        remun.tax_deductions !== null
-                          ? formatCurrency(remun.tax_deductions, "$0")
-                          : remun.taxDeduction || "$0";
+                          remun.tax_deductions !== null
+                          ? formatCurrency(remun.tax_deductions, "€0")
+                          : formatCurrency(remun.taxDeduction, "€0");
                       const netEarnings = formatCurrency(
                         remun.net_earnings ?? remun.netEarnings,
-                        "$0"
+                        "€0"
                       );
-                      const bonus = formatCurrency(remun.bonus, "$0");
+                      const bonus = formatCurrency(remun.bonus, "€0");
                       const paidAtOrDate =
                         remun.paid_at || remun.date_time || remun.date || "-";
                       const status = remun.status || "Pending";

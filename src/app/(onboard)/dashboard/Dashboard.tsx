@@ -7,6 +7,12 @@ import { requestApi } from "@/src/utils/api";
 import { formatCount, formatCurrency } from "@/src/config";
 import toast from "react-hot-toast";
 
+const formatDashboardCurrency = (
+  value: Parameters<typeof formatCurrency>[0],
+  fallback: string
+) =>
+  formatCurrency(value, fallback).replace(/^\$/, "€");
+
 interface DashboardCardsData {
   today_appointments?: number | string;
   monthly_toal_earning?: string;
@@ -222,15 +228,15 @@ const Dashboard = () => {
 
         if (response && response.success && response.data) {
           const count = Number(response.data.unread_count) || 0;
-          if (count > 0) {
-            toast(
-              `You have ${count} unread notification${count === 1 ? "" : "s"}`,
-              {
-                icon: "🔔",
-                id: "unread-notification-count",
-              }
-            );
-          }
+          // if (count > 0) {
+          //   toast(
+          //     `You have ${count} unread notification${count === 1 ? "" : "s"}`,
+          //     {
+          //       icon: "🔔",
+          //       id: "unread-notification-count",
+          //     }
+          //   );
+          // }
 
           if (typeof window !== "undefined") {
             window.dispatchEvent(
@@ -304,7 +310,7 @@ const Dashboard = () => {
     },
     {
       label: "Total Earning",
-      value: formatCurrency(totalEarningRaw, "..."),
+      value: formatDashboardCurrency(totalEarningRaw, "..."),
       valueColorClass: "db-color-olive-dark",
       iconBgClass: "db-bg-olive-net",
       iconTextClass: "",
@@ -314,7 +320,7 @@ const Dashboard = () => {
     },
     {
       label: "Net Earning",
-      value: formatCurrency(cardData?.monthly_net_earning, "..."),
+      value: formatDashboardCurrency(cardData?.monthly_net_earning, "..."),
       valueColorClass: "db-color-olive-dark",
       iconBgClass: "db-bg-olive-net",
       iconTextClass: "",
@@ -391,7 +397,6 @@ const Dashboard = () => {
       }
 
       const now = Date.now();
-      // const now =1796201700000
 
       // If current time has already passed the session end time, session cannot be started
       if (now > sessionEndDateTime) {
@@ -801,11 +806,11 @@ const Dashboard = () => {
                         payment.time ||
                         payment.session_start_time
                       );
-                      const amountText = formatCurrency(
+                      const amountText = formatDashboardCurrency(
                         payment.amount ??
                         payment.paid_amount ??
                         payment.session_amount,
-                        "$0"
+                        "€0"
                       );
 
                       return (
@@ -973,13 +978,13 @@ const Dashboard = () => {
                               {formatTimeLabel(slot.session_start_time)}
                             </span>
                           </td>
-                          <td className="dbt3-col-countdown">
+                          {/* <td className="dbt3-col-countdown">
                             <span className="dbt3-expire-label">
                               Expires in
                             </span>
                             <span className={expiresClass}>{expiresInStr}</span>
-                          </td>
-                          <td className="dbt-col-action">
+                          </td> */}
+                          {/* <td className="dbt-col-action">
                             <button
                               className="dbt-btn-outlined"
                               onClick={() => {
@@ -994,7 +999,7 @@ const Dashboard = () => {
                             >
                               View Details
                             </button>
-                          </td>
+                          </td> */}
                         </tr>
                       );
                     })

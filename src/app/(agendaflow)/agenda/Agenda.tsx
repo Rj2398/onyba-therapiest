@@ -15,6 +15,15 @@ const formatYMD = (date: Date) => {
   return `${y}-${m}-${d}`;
 };
 
+const isPastDate = (dateStr: string) => {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const target = new Date(y, m - 1, d);
+  target.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return target < today;
+};
+
 const getMonday = (date: string | number | Date) => {
   const d = new Date(date);
   const day = d.getDay();
@@ -77,6 +86,115 @@ const getAppointmentCardColor = (sessionStatus: any, paymentStatus: any) => {
   return "#E5E7EB"; // Default Grey
 };
 
+const normalizePaymentStatusFilter = (rawPayment: any): string => {
+  const payment = String(rawPayment || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
+
+  if (!payment) return "";
+  if (["partial", "partially_paid", "partially_received"].includes(payment)) {
+    return "Partial";
+  }
+  if (
+    ["pending", "unpaid", "not_received", "failed", "pay_later", "due"].includes(
+      payment
+    )
+  ) {
+    return "Pending";
+  }
+  if (
+    ["paid", "received", "success", "completed", "full_payment"].includes(
+      payment
+    )
+  ) {
+    return "Paid";
+  }
+  return payment.charAt(0).toUpperCase() + payment.slice(1);
+};
+
+const normalizeSessionStatusFilter = (rawStatus: any): string => {
+  const status = String(rawStatus || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
+
+  if (!status) return "";
+  if (["upcoming", "not_started", "scheduled", "pending"].includes(status)) {
+    return "Upcoming";
+  }
+  if (status === "completed") return "Completed";
+  if (["cancelled", "canceled"].includes(status)) return "Cancelled";
+  if (status === "reserved") return "Reserved";
+  if (["ongoing", "in_progress", "started"].includes(status)) return "Ongoing";
+  if (status === "all") return "All";
+  return status.charAt(0).toUpperCase() + status.slice(1);
+};
+
+const normalizePatientTypeFilter = (
+  rawPatientType: any,
+  modeLabel: string
+): string => {
+  const pt = String(rawPatientType || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
+
+  if (
+    [
+      "clinic_patient",
+      "clinic_patients",
+      "clinic",
+      "client",
+      "clinicpatient",
+    ].includes(pt)
+  ) {
+    return "Clinic Patients";
+  }
+  if (
+    [
+      "online_patient",
+      "online_patients",
+      "online",
+      "patients_(online)",
+      "patient",
+      "user",
+      "platform_patient",
+    ].includes(pt)
+  ) {
+    return "Patients (Online)";
+  }
+  return modeLabel === "Online" ? "Patients (Online)" : "Clinic Patients";
+};
+
+const matchesSessionTypeFilter = (ev: any, filter: string): boolean => {
+  if (filter === "All") return true;
+  const base = filter.replace(/\s*session$/i, "").trim().toLowerCase();
+  const candidates = [
+    ev.rawSessionType,
+    ev.sessionType,
+    ev.type,
+    ev.rawItem?.session_type_name,
+    ev.rawItem?.session_type,
+    ev.rawItem?.sessionType,
+    ev.rawItem?.service_name,
+    ev.rawItem?.type,
+  ]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+
+  if (candidates.length === 0) return true;
+
+  return candidates.some((val) => {
+    if (val === filter.toLowerCase() || val === base) return true;
+    if (base === "couple" && val.includes("couple")) return true;
+    if (base === "child" && (val.includes("child") || val.includes("teen"))) {
+      return true;
+    }
+    return val.includes(base);
+  });
+};
+
 const AgendaContent = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -94,9 +212,7 @@ const AgendaContent = () => {
       searchParams.get("session_status") ||
       searchParams.get("sessionStatusFilter");
     if (statusParam) {
-      const formatted =
-        statusParam.charAt(0).toUpperCase() +
-        statusParam.slice(1).toLowerCase();
+      const formatted = normalizeSessionStatusFilter(statusParam);
       if (
         ["Upcoming", "Completed", "Cancelled", "Reserved", "All"].includes(
           formatted
@@ -173,8 +289,8 @@ const AgendaContent = () => {
       console.error("Error submitting session comment:", err);
       toast.error(
         err?.response?.data?.message ||
-          err?.message ||
-          "Error submitting comment"
+        err?.message ||
+        "Error submitting comment"
       );
     } finally {
       setIsCommentSubmitting(false);
@@ -254,9 +370,8 @@ const AgendaContent = () => {
         name: names[dayOfWeek],
         number: d.getDate(),
         isWeekend,
-        headerClass: `agd-day-header ${isWeekend ? "agd-highlight-bg" : ""} ${
-          isToday ? "agd-active-day" : ""
-        }`,
+        headerClass: `agd-day-header ${isWeekend ? "agd-highlight-bg" : ""} ${isToday ? "agd-active-day" : ""
+          }`,
         columnClass: `agd-day-column ${isWeekend ? "agd-highlight-bg" : ""}`,
       });
     }
@@ -265,13 +380,10 @@ const AgendaContent = () => {
   }, [activeDate]);
 
   useEffect(() => {
+    let isCancelled = false;
+
     const fetchAppointments = async () => {
       try {
-        // const startDateStr = formatYMD(activeDate);
-        // const endDate = new Date(activeDate);
-        // endDate.setDate(endDate.getDate() + 6);
-        // const endDateStr = formatYMD(endDate);
-
         const startDateStr = formatYMD(activeDate);
 
         const endDate = new Date(activeDate);
@@ -327,169 +439,185 @@ const AgendaContent = () => {
           isFormData: true,
         });
 
+        if (isCancelled) return;
+
         if (
           response &&
           (response.status ||
             response.success ||
             Array.isArray(response.data) ||
-            Array.isArray(response.appointments))
+            Array.isArray(response.appointments) ||
+            Array.isArray(response.data?.appointments) ||
+            Array.isArray(response.data?.sessions) ||
+            Array.isArray(response.data?.data))
         ) {
           const items = Array.isArray(response.data)
             ? response.data
             : Array.isArray(response.appointments)
-            ? response.appointments
-            : Array.isArray(response)
-            ? response
-            : null;
+              ? response.appointments
+              : Array.isArray(response.data?.appointments)
+                ? response.data.appointments
+                : Array.isArray(response.data?.sessions)
+                  ? response.data.sessions
+                  : Array.isArray(response.data?.data)
+                    ? response.data.data
+                    : Array.isArray(response)
+                      ? response
+                      : [];
 
-          if (items) {
-            const mappedEvents = items
-              .map((item: any, idx: number) => {
-                let dayIndex = -1;
-                const rawDate =
-                  item.session_date || item.date || item.appointment_date;
-                if (rawDate) {
-                  const itemDateStr = String(rawDate).split("T")[0];
-                  const foundIdx = weekDays.findIndex(
-                    (w) => w.dateStr === itemDateStr
-                  );
-                  if (foundIdx !== -1) dayIndex = foundIdx;
-                } else if (typeof item.dayIndex === "number") {
-                  dayIndex = item.dayIndex;
-                }
-
-                const sessionTypeName =
-                  item.session_type_name ||
-                  item.session_type ||
-                  item.type ||
-                  "Adult";
-                const typeLabel = sessionTypeName.includes("Session")
-                  ? sessionTypeName
-                  : `${sessionTypeName} Session`;
-
-                const rawMode = item.session_mode || item.mode || "online";
-                const modeLabel =
-                  rawMode.toLowerCase() === "in_person" ||
-                  rawMode.toLowerCase() === "in person"
-                    ? "In_person"
-                    : "Online";
-
-                // const rawStatus = item.session_status || item.status || 'upcoming';
-                // const statusLabel = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase();
-
-                // const rawPayment = item.payment_status || item.paymentStatus || item.payment || '';
-                // const paymentLabel = rawPayment ? (rawPayment.charAt(0).toUpperCase() + rawPayment.slice(1).toLowerCase()) : 'Paid';
-
-                const rawStatus =
-                  item.session_status || item.status || "upcoming";
-                const statusLabel =
-                  rawStatus.charAt(0).toUpperCase() +
-                  rawStatus.slice(1).toLowerCase();
-
-                const rawPayment =
-                  item.payment_status ||
-                  item.paymentStatus ||
-                  item.payment ||
-                  "";
-                const paymentLabel = rawPayment
-                  ? rawPayment.charAt(0).toUpperCase() +
-                    rawPayment.slice(1).toLowerCase()
-                  : "Paid";
-
-                const cardBackgroundColor = getAppointmentCardColor(
-                  rawStatus,
-                  rawPayment || "paid"
+          const mappedEvents = items
+            .map((item: any, idx: number) => {
+              let dayIndex = -1;
+              const rawDate =
+                item.session_date || item.date || item.appointment_date;
+              if (rawDate) {
+                const itemDateStr = String(rawDate).split("T")[0];
+                const foundIdx = weekDays.findIndex(
+                  (w) => w.dateStr === itemDateStr
                 );
+                if (foundIdx !== -1) dayIndex = foundIdx;
+              } else if (typeof item.dayIndex === "number") {
+                dayIndex = item.dayIndex;
+              }
 
-                const rawPatientType =
-                  item.patient_type || item.patientType || "";
-                const patientTypeLabel =
-                  rawPatientType === "clinic_patient" ||
-                  rawPatientType === "Clinic Patients"
-                    ? "Clinic Patients"
-                    : modeLabel === "Online" ||
-                      rawPatientType === "online_patient" ||
-                      rawPatientType === "online"
-                    ? "Patients (Online)"
-                    : "Clinic Patients";
+              const rawSessionType =
+                item.session_type_name ||
+                item.session_type ||
+                item.sessionType ||
+                item.service_name ||
+                item.type ||
+                "";
+              const sessionTypeName = rawSessionType || "Adult";
+              const typeLabel = sessionTypeName.toLowerCase().includes("session")
+                ? sessionTypeName
+                : `${sessionTypeName} Session`;
 
-                return {
-                  id: item.id || idx + 1,
-                  dayIndex: dayIndex,
-                  name:
-                    item.patient_name ||
-                    item.name ||
-                    item.patientName ||
-                    (item.patient_id
-                      ? `Patient #${item.patient_id}`
-                      : "Appointment"),
-                  age: item.age || item.patient_age || 0,
-                  appId:
-                    item.id ||
-                    item.appId ||
-                    item.app_id ||
-                    item.appointment_id ||
-                    `${item.id || idx + 1}`,
-                  type: typeLabel,
-                  mode: modeLabel,
-                  startTime:
-                    item.session_start_time ||
-                    item.startTime ||
-                    item.start_time ||
-                    "09:00:00",
-                  endTime:
-                    item.session_end_time ||
-                    item.endTime ||
-                    item.end_time ||
-                    "09:45:00",
-                  paymentStatus: paymentLabel,
-                  patientType: patientTypeLabel,
-                  rawPatientType: rawPatientType,
-                  patient_type: rawPatientType,
-                  sessionType: typeLabel,
-                  sessionStatus: statusLabel,
-                  session_status: rawStatus,
-                  comment:
-                    typeof item.comment === "string"
-                      ? item.comment
-                      : item.session_comment || item.notes || "",
-                  hasComment: Boolean(
-                    item.comment && String(item.comment).trim() !== ""
-                  ),
-                  // colorClass: modeLabel === 'In_person' ? 'agd-card-purple' : 'agd-card-green',
-                  colorClass:
-                    modeLabel === "In_person"
-                      ? "agd-card-purple"
-                      : "agd-card-green",
-                  cardBackgroundColor: cardBackgroundColor,
-                  session_mode: rawMode,
-                  is_session_verified: Boolean(
-                    item.is_session_verified === true ||
-                      item.is_session_verified === 1 ||
-                      item.is_session_verified === "1" ||
-                      item.is_session_verified === "true" ||
-                      item.otp_verify === true ||
-                      item.otp_verify === 1 ||
-                      item.otp_verify === "1" ||
-                      item.otp_verify === "true" ||
-                      item.is_otp_verified === true ||
-                      item.is_otp_verified === 1
-                  ),
-                  rawItem: item,
-                };
-              })
-              .filter((item: any) => item.dayIndex >= 0);
+              const rawMode = item.session_mode || item.mode || "online";
+              const modeLabel =
+                rawMode.toLowerCase() === "in_person" ||
+                  rawMode.toLowerCase() === "in person"
+                  ? "In_person"
+                  : "Online";
 
-            setEvents(mappedEvents);
-          }
+              const rawStatus =
+                item.session_status || item.status || "upcoming";
+              const normalizedStatus = normalizeSessionStatusFilter(rawStatus);
+              const statusLabel =
+                normalizedStatus ||
+                rawStatus.charAt(0).toUpperCase() +
+                rawStatus.slice(1).toLowerCase();
+
+              const rawPayment =
+                item.payment_status ??
+                item.paymentStatus ??
+                item.payment_details?.session_payment_status ??
+                item.payment ??
+                "";
+              const normalizedPayment = normalizePaymentStatusFilter(rawPayment);
+              const paymentLabel =
+                normalizedPayment ||
+                (rawPayment
+                  ? String(rawPayment).charAt(0).toUpperCase() +
+                  String(rawPayment).slice(1).toLowerCase()
+                  : statusLabel === "Completed"
+                    ? "Paid"
+                    : "Pending");
+
+              const cardBackgroundColor = getAppointmentCardColor(
+                rawStatus,
+                rawPayment || "paid"
+              );
+
+              const rawPatientType =
+                item.patient_type || item.patientType || "";
+              const patientTypeLabel = normalizePatientTypeFilter(
+                rawPatientType,
+                modeLabel
+              );
+
+              return {
+                id: item.id || idx + 1,
+                dayIndex: dayIndex,
+                name:
+                  item.patient_name ||
+                  item.name ||
+                  item.patientName ||
+                  (item.patient_id
+                    ? `Patient #${item.patient_id}`
+                    : "Appointment"),
+                age: item.age || item.patient_age || 0,
+                appId:
+                  item.id ||
+                  item.appId ||
+                  item.app_id ||
+                  item.appointment_id ||
+                  `${item.id || idx + 1}`,
+                type: typeLabel,
+                rawSessionType: rawSessionType,
+                mode: modeLabel,
+                startTime:
+                  item.session_start_time ||
+                  item.startTime ||
+                  item.start_time ||
+                  "09:00:00",
+                endTime:
+                  item.session_end_time ||
+                  item.endTime ||
+                  item.end_time ||
+                  "09:45:00",
+                paymentStatus: paymentLabel,
+                rawPaymentStatus: rawPayment,
+                patientType: patientTypeLabel,
+                rawPatientType: rawPatientType,
+                patient_type: rawPatientType,
+                sessionType: typeLabel,
+                sessionStatus: statusLabel,
+                session_status: rawStatus,
+                comment:
+                  typeof item.comment === "string"
+                    ? item.comment
+                    : item.session_comment || item.notes || "",
+                hasComment: Boolean(
+                  item.comment && String(item.comment).trim() !== ""
+                ),
+                colorClass:
+                  modeLabel === "In_person"
+                    ? "agd-card-purple"
+                    : "agd-card-green",
+                cardBackgroundColor: cardBackgroundColor,
+                session_mode: rawMode,
+                is_session_verified: Boolean(
+                  item.is_session_verified === true ||
+                  item.is_session_verified === 1 ||
+                  item.is_session_verified === "1" ||
+                  item.is_session_verified === "true" ||
+                  item.otp_verify === true ||
+                  item.otp_verify === 1 ||
+                  item.otp_verify === "1" ||
+                  item.otp_verify === "true" ||
+                  item.is_otp_verified === true ||
+                  item.is_otp_verified === 1
+                ),
+                rawItem: item,
+              };
+            })
+            .filter((item: any) => item.dayIndex >= 0);
+
+          setEvents(mappedEvents);
+        } else {
+          setEvents([]);
         }
       } catch (error) {
-        console.error("Error fetching appointments:", error);
+        if (!isCancelled) {
+          console.error("Error fetching appointments:", error);
+        }
       }
     };
 
     fetchAppointments();
-    // }, [activeDate, paymentFilter, patientTypeFilter, sessionTypeFilter, sessionStatusFilter]);
+    return () => {
+      isCancelled = true;
+    };
   }, [
     activeDate,
     paymentFilter,
@@ -529,8 +657,7 @@ const AgendaContent = () => {
 
     if (rawStatus === "completed") {
       router.push(
-        `/final-back-to-agenda${
-          sessionId ? `?therapy_session_id=${sessionId}` : ""
+        `/final-back-to-agenda${sessionId ? `?therapy_session_id=${sessionId}` : ""
         }`
       );
       return;
@@ -547,31 +674,29 @@ const AgendaContent = () => {
 
     const isSessionVerified = Boolean(
       event?.is_session_verified === true ||
-        event?.is_session_verified === 1 ||
-        event?.is_session_verified === "1" ||
-        event?.is_session_verified === "true" ||
-        event?.rawItem?.is_session_verified === true ||
-        event?.rawItem?.is_session_verified === 1 ||
-        event?.rawItem?.is_session_verified === "1" ||
-        event?.rawItem?.is_session_verified === "true" ||
-        event?.otp_verify === true ||
-        event?.rawItem?.otp_verify === true ||
-        event?.rawItem?.otp_verify === 1 ||
-        event?.rawItem?.is_otp_verified === true ||
-        event?.rawItem?.is_otp_verified === 1
+      event?.is_session_verified === 1 ||
+      event?.is_session_verified === "1" ||
+      event?.is_session_verified === "true" ||
+      event?.rawItem?.is_session_verified === true ||
+      event?.rawItem?.is_session_verified === 1 ||
+      event?.rawItem?.is_session_verified === "1" ||
+      event?.rawItem?.is_session_verified === "true" ||
+      event?.otp_verify === true ||
+      event?.rawItem?.otp_verify === true ||
+      event?.rawItem?.otp_verify === 1 ||
+      event?.rawItem?.is_otp_verified === true ||
+      event?.rawItem?.is_otp_verified === 1
     );
 
     if (isInPerson) {
       if (isSessionVerified) {
         router.push(
-          `/back-to-calendar${
-            sessionId ? `?therapy_session_id=${sessionId}` : ""
+          `/back-to-calendar${sessionId ? `?therapy_session_id=${sessionId}` : ""
           }`
         );
       } else {
         router.push(
-          `/final-back-to-agenda${
-            sessionId ? `?therapy_session_id=${sessionId}` : ""
+          `/final-back-to-agenda${sessionId ? `?therapy_session_id=${sessionId}` : ""
           }`
         );
       }
@@ -579,11 +704,18 @@ const AgendaContent = () => {
     }
 
     router.push(
-      `/final-back-to-agenda${
-        sessionId ? `?therapy_session_id=${sessionId}` : ""
+      `/final-back-to-agenda${sessionId ? `?therapy_session_id=${sessionId}` : ""
       }`
     );
   };
+
+  const dateRangePickerValue = React.useMemo(
+    () => ({
+      startDate: activeDate,
+      endDate: new Date(activeDate.getTime() + 6 * 24 * 60 * 60 * 1000),
+    }),
+    [activeDate]
+  );
 
   const formattedActiveDate = activeDate.toLocaleDateString("en-US", {
     weekday: "short",
@@ -811,9 +943,8 @@ const AgendaContent = () => {
                 <ul className="dropdown-menu">
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        paymentFilter === "All" ? "active-filter" : ""
-                      }`}
+                      className={`dropdown-item ${paymentFilter === "All" ? "active-filter" : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -825,9 +956,8 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        paymentFilter === "Partial" ? "active-filter" : ""
-                      }`}
+                      className={`dropdown-item ${paymentFilter === "Partial" ? "active-filter" : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -839,9 +969,8 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        paymentFilter === "Pending" ? "active-filter" : ""
-                      }`}
+                      className={`dropdown-item ${paymentFilter === "Pending" ? "active-filter" : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -853,9 +982,8 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        paymentFilter === "Paid" ? "active-filter" : ""
-                      }`}
+                      className={`dropdown-item ${paymentFilter === "Paid" ? "active-filter" : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -884,9 +1012,8 @@ const AgendaContent = () => {
                 <ul className="dropdown-menu">
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        patientTypeFilter === "All" ? "active-filter" : ""
-                      }`}
+                      className={`dropdown-item ${patientTypeFilter === "All" ? "active-filter" : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -898,11 +1025,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        patientTypeFilter === "Patients (Online)"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${patientTypeFilter === "Patients (Online)"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -914,11 +1040,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        patientTypeFilter === "Clinic Patients"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${patientTypeFilter === "Clinic Patients"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -947,9 +1072,8 @@ const AgendaContent = () => {
                 <ul className="dropdown-menu">
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionTypeFilter === "All" ? "active-filter" : ""
-                      }`}
+                      className={`dropdown-item ${sessionTypeFilter === "All" ? "active-filter" : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -961,11 +1085,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionTypeFilter === "Adult Session"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionTypeFilter === "Adult Session"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -977,11 +1100,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionTypeFilter === "Couple Session"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionTypeFilter === "Couple Session"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -993,11 +1115,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionTypeFilter === "Child Session"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionTypeFilter === "Child Session"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1009,11 +1130,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionTypeFilter === "Family Session"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionTypeFilter === "Family Session"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1025,11 +1145,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionTypeFilter === "Coaching Session"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionTypeFilter === "Coaching Session"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1060,9 +1179,8 @@ const AgendaContent = () => {
                 <ul className="dropdown-menu">
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionStatusFilter === "All" ? "active-filter" : ""
-                      }`}
+                      className={`dropdown-item ${sessionStatusFilter === "All" ? "active-filter" : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1074,11 +1192,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionStatusFilter === "Upcoming"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionStatusFilter === "Upcoming"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1090,11 +1207,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionStatusFilter === "Completed"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionStatusFilter === "Completed"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1106,11 +1222,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionStatusFilter === "Cancelled"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionStatusFilter === "Cancelled"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1122,11 +1237,10 @@ const AgendaContent = () => {
                   </li>
                   <li>
                     <a
-                      className={`dropdown-item ${
-                        sessionStatusFilter === "Reserved"
-                          ? "active-filter"
-                          : ""
-                      }`}
+                      className={`dropdown-item ${sessionStatusFilter === "Reserved"
+                        ? "active-filter"
+                        : ""
+                        }`}
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
@@ -1141,21 +1255,12 @@ const AgendaContent = () => {
 
               <DateRangePicker
                 alignRight={true}
-                value={{
-                  startDate: activeDate,
-                  endDate: new Date(
-                    activeDate.getTime() + 6 * 24 * 60 * 60 * 1000
-                  ),
-                }}
-                // onChange={(range) => {
-                //     if (range.startDate) {
-                //         setActiveDate(range.startDate);
-                //     }
-                // }}
-
+                value={dateRangePickerValue}
                 onChange={(range) => {
                   if (range.startDate) {
                     setActiveDate(getMonday(range.startDate));
+                  } else if (!range.startDate && !range.endDate) {
+                    setActiveDate(getMonday(new Date()));
                   }
                 }}
               >
@@ -1210,7 +1315,7 @@ const AgendaContent = () => {
                     if (
                       paymentFilter !== "All" &&
                       ev.paymentStatus.toLowerCase() !==
-                        paymentFilter.toLowerCase()
+                      paymentFilter.toLowerCase()
                     )
                       return false;
                     if (
@@ -1220,13 +1325,13 @@ const AgendaContent = () => {
                       return false;
                     if (
                       sessionTypeFilter !== "All" &&
-                      ev.sessionType !== sessionTypeFilter
+                      !matchesSessionTypeFilter(ev, sessionTypeFilter)
                     )
                       return false;
                     if (
                       sessionStatusFilter !== "All" &&
                       ev.sessionStatus.toLowerCase() !==
-                        sessionStatusFilter.toLowerCase()
+                      sessionStatusFilter.toLowerCase()
                     )
                       return false;
 
@@ -1252,6 +1357,12 @@ const AgendaContent = () => {
                       onDrop={async (e) => {
                         e.preventDefault();
                         e.stopPropagation();
+                        if (isPastDate(day.dateStr)) {
+                          toast.error(
+                            "Booking is not available on past dates. Please select today or a future date."
+                          );
+                          return;
+                        }
                         if (day.isWeekend) {
                           toast.error(
                             "Booking is not available on Saturdays and Sundays. Please select a weekday."
@@ -1373,6 +1484,13 @@ const AgendaContent = () => {
                         }
                       }}
                       onClick={(e) => {
+                        // Block all booking actions on past dates
+                        if (isPastDate(day.dateStr)) {
+                          toast.error(
+                            "Booking is not available on past dates. Please select today or a future date."
+                          );
+                          return;
+                        }
                         // Block all booking actions on weekends
                         if (day.isWeekend) {
                           toast.error(
@@ -1441,9 +1559,8 @@ const AgendaContent = () => {
                               e.dataTransfer.dropEffect = "move";
                             }}
                             // className={`agd-event-card ${event.colorClass || 'agd-ev-light'}`}
-                            className={`agd-event-card ${
-                              event.colorClass || "agd-ev-light"
-                            }`}
+                            className={`agd-event-card ${event.colorClass || "agd-ev-light"
+                              }`}
                             style={{
                               top: `${cardStyle.top}px`,
                               height: `${cardStyle.height}px`,
@@ -1643,11 +1760,10 @@ const AgendaContent = () => {
                                 }}
                               >
                                 <span
-                                  className={`agd-tag ${
-                                    event.mode === "Online"
-                                      ? "online"
-                                      : "person"
-                                  }`}
+                                  className={`agd-tag ${event.mode === "Online"
+                                    ? "online"
+                                    : "person"
+                                    }`}
                                   style={{
                                     padding: "2px 8px",
                                     borderRadius: "12px",
@@ -1692,8 +1808,8 @@ const AgendaContent = () => {
                                   setSelectedCommentSession(event);
                                   setCommentInputText(
                                     event.comment ||
-                                      event.rawItem?.comment ||
-                                      ""
+                                    event.rawItem?.comment ||
+                                    ""
                                   );
                                   setShowCommentModal(true);
                                 }}
@@ -1766,7 +1882,7 @@ const AgendaContent = () => {
               }}
             >
               {selectedCommentSession?.comment ||
-              selectedCommentSession?.rawItem?.comment
+                selectedCommentSession?.rawItem?.comment
                 ? "Edit Comment"
                 : "Add a comment"}
             </h3>
