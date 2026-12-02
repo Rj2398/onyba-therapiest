@@ -156,8 +156,8 @@ const EarningReport = () => {
         const items = Array.isArray(resData?.data)
           ? resData.data
           : Array.isArray(resData)
-          ? resData
-          : [];
+            ? resData
+            : [];
         setLedgerList(items);
         setIsLedgerLoaded(true);
 
@@ -165,8 +165,8 @@ const EarningReport = () => {
           items.length === 0
             ? 0
             : resData?.last_page ||
-              resData?.pagination?.last_page ||
-              Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
+            resData?.pagination?.last_page ||
+            Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
         setLedgerTotalPages(pages || 0);
       }
     } catch (error) {
@@ -244,9 +244,9 @@ const EarningReport = () => {
   const paginatedLedger =
     ledgerMockTotalPages > 0
       ? filteredLedger.slice(
-          (validLedgerPage - 1) * ITEMS_PER_PAGE,
-          validLedgerPage * ITEMS_PER_PAGE
-        )
+        (validLedgerPage - 1) * ITEMS_PER_PAGE,
+        validLedgerPage * ITEMS_PER_PAGE
+      )
       : [];
 
   const displayLedger = isLedgerLoaded ? ledgerList : paginatedLedger;
@@ -285,8 +285,8 @@ const EarningReport = () => {
         const items = Array.isArray(resData?.data)
           ? resData.data
           : Array.isArray(resData)
-          ? resData
-          : [];
+            ? resData
+            : [];
         setRemunInvoices(items);
         setIsRemunLoaded(true);
 
@@ -294,8 +294,8 @@ const EarningReport = () => {
           items.length === 0
             ? 0
             : resData?.last_page ||
-              resData?.pagination?.last_page ||
-              Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
+            resData?.pagination?.last_page ||
+            Math.ceil((resData?.total || items.length) / ITEMS_PER_PAGE);
         setRemunTotalPages(pages || 0);
       }
     } catch (error) {
@@ -380,8 +380,8 @@ const EarningReport = () => {
   const hasBonusChanged = mbBonus !== originalBonus;
   const mbTotalAmount =
     !hasBonusChanged &&
-    monthlyBillSummaryData?.total_amount !== undefined &&
-    monthlyBillSummaryData?.total_amount !== null
+      monthlyBillSummaryData?.total_amount !== undefined &&
+      monthlyBillSummaryData?.total_amount !== null
       ? Number(monthlyBillSummaryData.total_amount)
       : calculatedTotalAmount;
 
@@ -414,8 +414,8 @@ const EarningReport = () => {
       console.error("Error submitting monthly bill:", error);
       toast.error(
         error?.response?.data?.message ||
-          error?.message ||
-          "Failed to submit current month invoice."
+        error?.message ||
+        "Failed to submit current month invoice."
       );
     } finally {
       setIsSubmittingBill(false);
@@ -465,21 +465,21 @@ const EarningReport = () => {
   const displayRemun = isRemunLoaded
     ? remunInvoices
     : earningData.previousRemuneration.slice(
-        (remunPage - 1) * ITEMS_PER_PAGE,
-        remunPage * ITEMS_PER_PAGE
-      );
+      (remunPage - 1) * ITEMS_PER_PAGE,
+      remunPage * ITEMS_PER_PAGE
+    );
   const displayRemunTotalPages = isRemunLoaded
     ? remunTotalPages
     : earningData.previousRemuneration.length > 0
-    ? Math.ceil(earningData.previousRemuneration.length / ITEMS_PER_PAGE)
-    : 0;
+      ? Math.ceil(earningData.previousRemuneration.length / ITEMS_PER_PAGE)
+      : 0;
 
   const handleExport = () => {
     const rowsToExport =
       selectedPatients.length > 0
         ? displayLedger.filter((session: any) =>
-            selectedPatients.includes(session.id)
-          )
+          selectedPatients.includes(session.id)
+        )
         : displayLedger;
 
     if (!rowsToExport || rowsToExport.length === 0) {
@@ -527,11 +527,11 @@ const EarningReport = () => {
         "—";
       const paymentStatus =
         typeof rawStatus === "number" ||
-        (!isNaN(Number(rawStatus)) && !String(rawStatus).includes("$"))
+          (!isNaN(Number(rawStatus)) && !String(rawStatus).includes("$"))
           ? formatCurrency(rawStatus, "€0")
           : typeof rawStatus === "string"
-          ? rawStatus.replace(/\$/g, "€")
-          : rawStatus;
+            ? rawStatus.replace(/\$/g, "€")
+            : rawStatus;
 
       return {
         "History No.": historyNo,
@@ -624,9 +624,8 @@ const EarningReport = () => {
   const pendingCount = pendingPaymentsData?.count ?? 0;
   const pendingPaymentsSubtext = isCardsLoading
     ? "..."
-    : `${pendingCount} ${
-        pendingCount === 1 ? "session" : "sessions"
-      } · ${pendingDayCycle}-day cycle`;
+    : `${pendingCount} ${pendingCount === 1 ? "session" : "sessions"
+    } · ${pendingDayCycle}-day cycle`;
 
   const reservedSessionsData =
     earningCards?.reserved_sessions ??
@@ -640,9 +639,8 @@ const EarningReport = () => {
   const reservedRevenueCount = reservedSessionsData?.count ?? 0;
   const reservedRevenueSubtext = isCardsLoading
     ? "..."
-    : `${reservedRevenueCount} upcoming ${
-        reservedRevenueCount === 1 ? "session" : "sessions"
-      }`;
+    : `${reservedRevenueCount} upcoming ${reservedRevenueCount === 1 ? "session" : "sessions"
+    }`;
 
   return (
     <>
@@ -785,9 +783,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -799,11 +796,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "Credit Card"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Credit Card"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -815,9 +811,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "Cash" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Cash" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -829,11 +824,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "Bank Transfer"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Bank Transfer"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -845,11 +839,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          paymentTypeFilter === "TPV Virtual (QR)"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "TPV Virtual (QR)"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -876,9 +869,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          statusFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${statusFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -890,9 +882,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          statusFilter === "Paid" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${statusFilter === "Paid" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -904,11 +895,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          statusFilter === "Partially Paid"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${statusFilter === "Partially Paid"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -938,9 +928,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionModeFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -952,9 +941,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionModeFilter === "Online" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "Online" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -966,11 +954,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionModeFilter === "In-person"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "In-person"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1000,9 +987,8 @@ const EarningReport = () => {
                   <ul className="dropdown-menu dbt4-bs-menu-custom">
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "All" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "All" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1014,9 +1000,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Adult" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Adult" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1028,9 +1013,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Couple" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Couple" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1042,9 +1026,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Child" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Child" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1056,9 +1039,8 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Family" ? "active-filter" : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Family" ? "active-filter" : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1070,11 +1052,10 @@ const EarningReport = () => {
                     </li>
                     <li>
                       <a
-                        className={`dropdown-item dbt4-bs-item ${
-                          sessionTypeFilter === "Coaching"
-                            ? "active-filter"
-                            : ""
-                        }`}
+                        className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Coaching"
+                          ? "active-filter"
+                          : ""
+                          }`}
                         href="#"
                         onClick={(e) => {
                           e.preventDefault();
@@ -1226,13 +1207,13 @@ const EarningReport = () => {
                         session.session_date ||
                         (session.created_at
                           ? new Date(session.created_at).toLocaleDateString(
-                              "en-US",
-                              {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                              }
-                            )
+                            "en-US",
+                            {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            }
+                          )
                           : "");
                       const mode =
                         session.session_mode ||
@@ -1261,12 +1242,12 @@ const EarningReport = () => {
                         "—";
                       const paymentStatus =
                         typeof rawStatus === "number" ||
-                        (!isNaN(Number(rawStatus)) &&
-                          !String(rawStatus).includes("$"))
+                          (!isNaN(Number(rawStatus)) &&
+                            !String(rawStatus).includes("$"))
                           ? formatCurrency(rawStatus, "€0")
                           : typeof rawStatus === "string"
-                          ? rawStatus.replace(/\$/g, "€")
-                          : rawStatus;
+                            ? rawStatus.replace(/\$/g, "€")
+                            : rawStatus;
                       const patientId = session.patient_id || session.id;
                       const invoiceUrl =
                         session.invoice_url ||
@@ -1328,9 +1309,8 @@ const EarningReport = () => {
                           <td>{paymentStatus}</td>
                           <td>
                             <Link
-                              href={`/patient-profile${
-                                patientId ? `?id=${patientId}` : ""
-                              }`}
+                              href={`/patient-profile${patientId ? `?id=${patientId}` : ""
+                                }`}
                               className="earnig-view-btn"
                             >
                               View Details
@@ -1415,8 +1395,8 @@ const EarningReport = () => {
                 {isSubmittingBill
                   ? "Submitting..."
                   : monthlyBillSummaryData?.is_invoice_submitted
-                  ? "Invoice Submitted"
-                  : "Submit Current Month Invoice to Admin"}
+                    ? "Invoice Submitted"
+                    : "Submit Current Month Invoice to Admin"}
               </button>
             </div>
 
@@ -1573,8 +1553,8 @@ const EarningReport = () => {
                   <button className="dbt4-filter-dropdown" type="button">
                     {remunDateRange.startDate && remunDateRange.endDate
                       ? `${formatApiDate(
-                          remunDateRange.startDate
-                        )} - ${formatApiDate(remunDateRange.endDate)}`
+                        remunDateRange.startDate
+                      )} - ${formatApiDate(remunDateRange.endDate)}`
                       : "Date Range"}{" "}
                     <span className="dbt4-cal-icon">
                       <img src="/images/date-icon.svg" alt="" />
@@ -1660,7 +1640,7 @@ const EarningReport = () => {
                       );
                       const taxDeductions =
                         remun.tax_deductions !== undefined &&
-                        remun.tax_deductions !== null
+                          remun.tax_deductions !== null
                           ? formatCurrency(remun.tax_deductions, "€0")
                           : formatCurrency(remun.taxDeduction, "€0");
                       const netEarnings = formatCurrency(

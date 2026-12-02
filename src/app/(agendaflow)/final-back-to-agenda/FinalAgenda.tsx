@@ -1331,7 +1331,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     : sessionData?.payment_details;
   const additionalServices =
     Array.isArray(paymentDetails?.additional_services) &&
-    paymentDetails.additional_services.length > 0
+      paymentDetails.additional_services.length > 0
       ? paymentDetails.additional_services
       : Array.isArray(sessionData?.additional_services)
         ? sessionData.additional_services
