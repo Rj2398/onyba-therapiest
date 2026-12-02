@@ -505,7 +505,7 @@ const AgendaContent = () => {
               const statusLabel =
                 normalizedStatus ||
                 rawStatus.charAt(0).toUpperCase() +
-                rawStatus.slice(1).toLowerCase();
+                  rawStatus.slice(1).toLowerCase();
 
               const rawPayment =
                 item.payment_status ??
@@ -518,7 +518,7 @@ const AgendaContent = () => {
                 normalizedPayment ||
                 (rawPayment
                   ? String(rawPayment).charAt(0).toUpperCase() +
-                  String(rawPayment).slice(1).toLowerCase()
+                    String(rawPayment).slice(1).toLowerCase()
                   : statusLabel === "Completed"
                     ? "Paid"
                     : "Pending");
@@ -1026,8 +1026,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${patientTypeFilter === "Patients (Online)"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1041,8 +1041,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${patientTypeFilter === "Clinic Patients"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1086,8 +1086,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionTypeFilter === "Adult Session"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1101,8 +1101,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionTypeFilter === "Couple Session"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1116,8 +1116,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionTypeFilter === "Child Session"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1131,8 +1131,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionTypeFilter === "Family Session"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1146,8 +1146,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionTypeFilter === "Coaching Session"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1193,8 +1193,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionStatusFilter === "Upcoming"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1208,8 +1208,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionStatusFilter === "Completed"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1223,8 +1223,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionStatusFilter === "Cancelled"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1238,8 +1238,8 @@ const AgendaContent = () => {
                   <li>
                     <a
                       className={`dropdown-item ${sessionStatusFilter === "Reserved"
-                        ? "active-filter"
-                        : ""
+                          ? "active-filter"
+                          : ""
                         }`}
                       href="#"
                       onClick={(e) => {
@@ -1315,7 +1315,7 @@ const AgendaContent = () => {
                     if (
                       paymentFilter !== "All" &&
                       ev.paymentStatus.toLowerCase() !==
-                      paymentFilter.toLowerCase()
+                        paymentFilter.toLowerCase()
                     )
                       return false;
                     if (
@@ -1331,7 +1331,7 @@ const AgendaContent = () => {
                     if (
                       sessionStatusFilter !== "All" &&
                       ev.sessionStatus.toLowerCase() !==
-                      sessionStatusFilter.toLowerCase()
+                        sessionStatusFilter.toLowerCase()
                     )
                       return false;
 
@@ -1761,8 +1761,8 @@ const AgendaContent = () => {
                               >
                                 <span
                                   className={`agd-tag ${event.mode === "Online"
-                                    ? "online"
-                                    : "person"
+                                      ? "online"
+                                      : "person"
                                     }`}
                                   style={{
                                     padding: "2px 8px",

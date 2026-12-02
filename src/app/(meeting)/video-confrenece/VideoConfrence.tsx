@@ -298,101 +298,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const [transcriptText, setTranscriptText] = useState<string>("");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const NativeSpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-
-    if (!NativeSpeechRecognition) return;
-
-    const recognition = new NativeSpeechRecognition();
-    recognition.lang = "en-IN";
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    let isCleanedUp = false;
-    let restartTimer: ReturnType<typeof setTimeout> | null = null;
-    let sessionBase = transcriptTextRef.current.trim();
-    let latestSegment = "";
-    let consecutiveAborts = 0;
-
-    recognition.onstart = () => {
-      console.log("✅ Mic Listening Started");
-    };
-
-    recognition.onaudiostart = () => {
-      console.log("🎤 Audio capture active (Mic signal mil raha hai)");
-    };
-
-    recognition.onspeechstart = () => {
-      console.log("🗣️ Aawaz detect hui!");
-      consecutiveAborts = 0;
-    };
-
-    recognition.onresult = (event: any) => {
-      consecutiveAborts = 0;
-      let currentTranscript = "";
-      for (let i = 0; i < event.results.length; i++) {
-        currentTranscript += event.results[i][0].transcript;
-      }
-      latestSegment = currentTranscript.trim();
-      const combined = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
-      setTranscriptText(combined);
-      transcriptTextRef.current = combined;
-      finalTranscriptRef.current = combined;
-    };
-
-    recognition.onerror = (event: any) => {
-      const err = event?.error;
-      if (err === "aborted") {
-        consecutiveAborts += 1;
-        console.warn(`⚠️ Speech Recognition aborted (${consecutiveAborts}/3)`);
-        return;
-      }
-      console.error("❌ Speech Error:", err);
-    };
-
-    recognition.onend = () => {
-      console.log("⚠️ Recognition Ended");
-      if (latestSegment) {
-        sessionBase = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
-        latestSegment = "";
-      }
-      if (!isCleanedUp && consecutiveAborts < 3) {
-        restartTimer = setTimeout(() => {
-          if (!isCleanedUp && consecutiveAborts < 3) {
-            try {
-              recognition.start();
-            } catch (err) {
-              console.error("Restart Error:", err);
-            }
-          }
-        }, 500);
-      }
-    };
-
-    const startTimer = setTimeout(() => {
-      if (!isCleanedUp) {
-        try {
-          recognition.start();
-        } catch (err) {
-          console.error("Start Error:", err);
-        }
-      }
-    }, 100);
-
-    return () => {
-      isCleanedUp = true;
-      clearTimeout(startTimer);
-      if (restartTimer) clearTimeout(restartTimer);
-      try {
-        recognition.abort();
-      } catch (err) {}
-    };
-  }, []);
-
   //started call inlilzie
   const activeSessionId = String(
     rawSessionId ??
@@ -498,6 +403,58 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
 
+      const SpeechRecognition =
+        (window as any).SpeechRecognition ||
+        (window as any).webkitSpeechRecognition;
+
+      if (SpeechRecognition) {
+        try {
+          const recognition = new SpeechRecognition();
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.lang =
+            typeof navigator !== "undefined" && navigator.language
+              ? navigator.language
+              : "en-US";
+
+          recognition.onresult = (event: any) => {
+            let interim = "";
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+              const piece = event.results[i][0].transcript;
+              if (event.results[i].isFinal) {
+                finalTranscriptRef.current +=
+                  (finalTranscriptRef.current ? " " : "") + piece.trim();
+              } else {
+                interim += (interim ? " " : "") + piece.trim();
+              }
+            }
+            const fullTranscript = [finalTranscriptRef.current, interim]
+              .filter(Boolean)
+              .join(" ")
+              .trim();
+
+            setTranscriptText(fullTranscript);
+            transcriptTextRef.current = fullTranscript;
+          };
+
+          recognition.onend = () => {
+            if (
+              mediaRecorderRef.current &&
+              mediaRecorderRef.current.state === "recording"
+            ) {
+              try {
+                recognition.start();
+              } catch (e) { }
+            }
+          };
+
+          recognition.start();
+          recognitionRef.current = recognition;
+        } catch (e) {
+          console.error("Speech recognition error:", e);
+        }
+      }
+
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
           audioChunksRef.current.push(event.data);
@@ -505,6 +462,11 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       };
 
       mediaRecorder.onstop = () => {
+        if (recognitionRef.current) {
+          try {
+            recognitionRef.current.stop();
+          } catch (e) { }
+        }
         if (audioChunksRef.current.length > 0) {
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           setAudioBlob(blob);
@@ -524,6 +486,11 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     startAudioAndTranscriptCapture();
 
     return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch (e) { }
+      }
       if (
         mediaRecorderRef.current &&
         mediaRecorderRef.current.state !== "inactive"
@@ -544,20 +511,24 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     blob: Blob;
     transcript: string;
   }> => {
-    const rawSpoken = (
+    const currentTranscript = (
       transcriptTextRef.current ||
       finalTranscriptRef.current ||
       transcriptText ||
-      ""
+      "Session audio recording transcript."
     ).trim();
 
-    let finalBlob: Blob;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (e) { }
+    }
 
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
     ) {
-      finalBlob = await new Promise<Blob>((resolve) => {
+      return new Promise((resolve) => {
         let resolved = false;
         const finish = () => {
           if (resolved) return;
@@ -567,7 +538,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           }
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           setAudioBlob(blob);
-          resolve(blob);
+          resolve({ blob, transcript: currentTranscript });
         };
 
         mediaRecorderRef.current!.onstop = finish;
@@ -579,15 +550,11 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           finish();
         }
       });
-    } else {
-      finalBlob =
-        audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
     }
 
-    return {
-      blob: finalBlob,
-      transcript: rawSpoken || "Session audio recording transcript.",
-    };
+    const blob =
+      audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
+    return { blob, transcript: currentTranscript };
   }, [audioBlob, transcriptText]);
 
   // Private Notes State & Rich Text Editor Handlers
@@ -1298,24 +1265,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       const transcriptToUpload =
         recordedTranscript || "Session audio recording transcript.";
 
+      // 2. Update Firebase call status to "ended"
       if (sessionId) {
-        // 2. First call store-session-recording API with audio & transcript
-        try {
-          const fallbackBlob =
-            blobToUpload && blobToUpload.size > 0
-              ? blobToUpload
-              : new Blob([""], { type: "audio/webm" });
-
-          const uploadRes = await executeRecordingUpload(
-            fallbackBlob,
-            transcriptToUpload
-          );
-          console.log("store-session-recording API response:", uploadRes);
-        } catch (uploadErr) {
-          console.error("Error uploading recording on leave:", uploadErr);
-        }
-
-        // 3. Update Firebase call status to "ended"
         try {
           const callDocRef = doc(db, "video_session_calls", String(sessionId));
           await setDoc(
@@ -1330,7 +1281,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           console.error("Firebase update ended error:", firebaseErr);
         }
 
-        // 4. Call therapist-end-call and therapist-refresh-token APIs
+        // 3. Call therapist-end-call and therapist-refresh-token APIs
         const payload = {
           therapy_session_id: String(sessionId),
         };
@@ -1354,7 +1305,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           console.error("Error calling therapist-end-call API:", callEndErr);
         }
 
-        // 5. Call session-end API
+        // 4. Call session-end API
         try {
           const res = await requestApi({
             endpoint: "session-end",
@@ -1365,6 +1316,22 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           console.log("session-end API response:", res);
         } catch (sessionEndErr) {
           console.error("Error calling session-end API:", sessionEndErr);
+        }
+
+        // 5. Upload recording and transcript via store-session-recording API
+        try {
+          const fallbackBlob =
+            blobToUpload && blobToUpload.size > 0
+              ? blobToUpload
+              : new Blob([""], { type: "audio/webm" });
+
+          const uploadRes = await executeRecordingUpload(
+            fallbackBlob,
+            transcriptToUpload
+          );
+          console.log("store-session-recording API response:", uploadRes);
+        } catch (uploadErr) {
+          console.error("Error uploading recording on leave:", uploadErr);
         }
 
         // 6. Clean up localStorage / sessionStorage
@@ -2517,6 +2484,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
               onClick={() => {
                 // Stop recording
                 if (
+
                   mediaRecorderRef.current &&
                   mediaRecorderRef.current.state === "recording"
                 ) {

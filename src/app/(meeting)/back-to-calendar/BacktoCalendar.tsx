@@ -27,13 +27,13 @@ const parseDocList = (docData: any) => {
       const fileName = parts[parts.length - 1] || trimmed;
       const fullUrl =
         trimmed.startsWith("http://") ||
-          trimmed.startsWith("https://") ||
-          trimmed.startsWith("data:")
+        trimmed.startsWith("https://") ||
+        trimmed.startsWith("data:")
           ? trimmed
           : `${Base_image_url.replace(/\/+$/, "")}/${trimmed.replace(
-            /^\/+/,
-            ""
-          )}`;
+              /^\/+/,
+              ""
+            )}`;
       return {
         id: idx,
         name: fileName,
@@ -55,9 +55,9 @@ const parseDocList = (docData: any) => {
           rawUrl.startsWith("data:")
           ? rawUrl
           : `${Base_image_url.replace(/\/+$/, "")}/${rawUrl.replace(
-            /^\/+/,
-            ""
-          )}`
+              /^\/+/,
+              ""
+            )}`
         : "#";
       const fileName =
         item.file_name ||
@@ -151,7 +151,7 @@ const BacktoCalendarContent = () => {
     searchParams.get("id") ||
     (typeof window !== "undefined"
       ? localStorage.getItem("session_id") ||
-      localStorage.getItem("current_session_id")
+        localStorage.getItem("current_session_id")
       : null) ||
     "19";
 
@@ -164,9 +164,7 @@ const BacktoCalendarContent = () => {
   const [hasSessionEnded, setHasSessionEnded] = useState(false);
 
   const [recordingTime, setRecordingTime] = useState(0);
-  const recordingTimeRef = useRef(0);
   const [isRecording, setIsRecording] = useState(false);
-  const isRecordingRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<any>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -174,120 +172,10 @@ const BacktoCalendarContent = () => {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [transcriptText, setTranscriptText] = useState<string>("");
-  const [speechError, setSpeechError] = useState<string>("");
   const transcriptTextRef = useRef<string>("");
   const finalTranscriptRef = useRef<string>("");
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isSavingRecording, setIsSavingRecording] = useState<boolean>(false);
-  const [speechStatus, setSpeechStatus] = useState<string>("");
-
-  useEffect(() => {
-    if (!isRecording || isPaused) return;
-
-    const NativeSpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-
-    if (!NativeSpeechRecognition) {
-      setSpeechError("Browser doesn't support speech recognition (Chrome use karein).");
-      return;
-    }
-
-    const recognition = new NativeSpeechRecognition();
-    recognition.lang = "en-IN";
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    let isCleanedUp = false;
-    let restartTimer: ReturnType<typeof setTimeout> | null = null;
-    let sessionBase = transcriptTextRef.current.trim();
-    let latestSegment = "";
-    let consecutiveAborts = 0;
-
-    recognition.onstart = () => {
-      console.log("✅ Mic Listening Started");
-      setSpeechStatus("Listening...");
-      setSpeechError("");
-    };
-
-    recognition.onaudiostart = () => {
-      console.log("🎤 Audio capture active (Mic signal mil raha hai)");
-    };
-
-    recognition.onspeechstart = () => {
-      console.log("🗣️ Aawaz detect hui!");
-      consecutiveAborts = 0;
-    };
-
-    recognition.onresult = (event: any) => {
-      consecutiveAborts = 0;
-      let currentTranscript = "";
-      for (let i = 0; i < event.results.length; i++) {
-        currentTranscript += event.results[i][0].transcript;
-      }
-      latestSegment = currentTranscript.trim();
-      const combined = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
-      setTranscriptText(combined);
-      transcriptTextRef.current = combined;
-      finalTranscriptRef.current = combined;
-    };
-
-    recognition.onerror = (event: any) => {
-      const err = event?.error;
-      if (err === "aborted") {
-        consecutiveAborts += 1;
-        console.warn(`⚠️ Speech Recognition aborted (${consecutiveAborts}/3)`);
-        if (consecutiveAborts >= 3) {
-          setSpeechStatus("Mic busy (Audio recording active)");
-          setSpeechError("Speech-to-text aborted because mic is busy with audio/another tab.");
-        }
-        return;
-      }
-      console.error("❌ Speech Error:", err);
-      setSpeechStatus(`Error: ${err}`);
-      if (err && err !== "no-speech") {
-        setSpeechError(`Error: ${err}`);
-      }
-    };
-
-    recognition.onend = () => {
-      console.log("⚠️ Recognition Ended");
-      if (latestSegment) {
-        sessionBase = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
-        latestSegment = "";
-      }
-      if (!isCleanedUp && consecutiveAborts < 3) {
-        restartTimer = setTimeout(() => {
-          if (!isCleanedUp && consecutiveAborts < 3) {
-            try {
-              recognition.start();
-            } catch (err) {
-              console.error("Restart Error:", err);
-            }
-          }
-        }, 500);
-      }
-    };
-
-    const startTimer = setTimeout(() => {
-      if (!isCleanedUp) {
-        try {
-          recognition.start();
-        } catch (err) {
-          console.error("Start Error:", err);
-        }
-      }
-    }, 100);
-
-    return () => {
-      isCleanedUp = true;
-      clearTimeout(startTimer);
-      if (restartTimer) clearTimeout(restartTimer);
-      try {
-        recognition.abort();
-      } catch (err) {}
-    };
-  }, [isRecording, isPaused]);
 
   // Notes State
   const [noteText, setNoteText] = useState("");
@@ -324,13 +212,13 @@ const BacktoCalendarContent = () => {
       if (docData) {
         const therapistList = parseDocList(
           docData.therapist_document ||
-          docData.shared_by_therapist ||
-          docData.therapist_documents
+            docData.shared_by_therapist ||
+            docData.therapist_documents
         );
         const patientList = parseDocList(
           docData.patient_document ||
-          docData.shared_by_patient ||
-          docData.patient_documents
+            docData.shared_by_patient ||
+            docData.patient_documents
         );
         setTherapistDocs(therapistList);
         setPatientDocs(patientList);
@@ -444,14 +332,19 @@ const BacktoCalendarContent = () => {
     setIsEndingSession(true);
 
     // 1. If currently recording voice, stop recording cleanly and await final audio chunk + transcript
-    isRecordingRef.current = false;
+    const transcriptToUpload = (
+      transcriptTextRef.current.trim() ||
+      transcriptText.trim() ||
+      finalTranscriptRef.current.trim()
+    ).trim();
+
     setIsRecording(false);
     setIsPaused(false);
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
-      } catch (e) { }
+      } catch (e) {}
     }
 
     let blobToUpload: Blob | null = audioBlob;
@@ -470,7 +363,7 @@ const BacktoCalendarContent = () => {
               mediaRecorderRef.current.stream
                 .getTracks()
                 .forEach((track) => track.stop());
-            } catch (e) { }
+            } catch (e) {}
           }
           const finalBlob =
             audioChunksRef.current.length > 0
@@ -495,24 +388,66 @@ const BacktoCalendarContent = () => {
           mediaRecorderRef.current.stream
             .getTracks()
             .forEach((track) => track.stop());
-        } catch (e) { }
+        } catch (e) {}
       }
       if (!blobToUpload && audioChunksRef.current.length > 0) {
         blobToUpload = new Blob(audioChunksRef.current, { type: "audio/webm" });
       }
     }
 
-    const transcriptToUpload = (
-      transcriptTextRef.current.trim() ||
-      transcriptText.trim() ||
-      finalTranscriptRef.current.trim()
-    ).trim();
-
     const payload = {
       therapy_session_id: String(rawSessionId),
     };
 
-    // 2. First call store-session-recording API with audio & transcript
+    // 2. Update Firebase call status to "ended"
+    try {
+      const callDocRef = doc(db, "video_session_calls", String(rawSessionId));
+      await setDoc(
+        callDocRef,
+        {
+          status: "ended",
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (firebaseErr) {
+      console.error("Firebase update ended error:", firebaseErr);
+    }
+
+    // 3. Call therapist-end-call and therapist-refresh-token
+    try {
+      await Promise.allSettled([
+        requestApi({
+          endpoint: "therapist-end-call",
+          method: "POST",
+          data: payload,
+          isFormData: false,
+        }),
+        requestApi({
+          endpoint: "therapist-refresh-token",
+          method: "POST",
+          data: payload,
+          isFormData: false,
+        }),
+      ]);
+    } catch (err) {
+      console.error("Error calling therapist-end-call / refresh-token:", err);
+    }
+
+    // 4. Call session-end
+    try {
+      const res = await requestApi({
+        endpoint: "session-end",
+        method: "POST",
+        data: payload,
+        isFormData: false,
+      });
+      console.log("session-end API response:", res);
+    } catch (err) {
+      console.error("Error calling session-end API:", err);
+    }
+
+    // 5. Call store-session-recording
     try {
       const fallbackBlob =
         blobToUpload && blobToUpload.size > 0
@@ -534,61 +469,13 @@ const BacktoCalendarContent = () => {
       );
     }
 
-    // 3. Update Firebase call status to "ended"
-    try {
-      const callDocRef = doc(db, "video_session_calls", String(rawSessionId));
-      await setDoc(
-        callDocRef,
-        {
-          status: "ended",
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    } catch (firebaseErr) {
-      console.error("Firebase update ended error:", firebaseErr);
-    }
-
-    // 4. Call therapist-end-call and therapist-refresh-token
-    try {
-      await Promise.allSettled([
-        requestApi({
-          endpoint: "therapist-end-call",
-          method: "POST",
-          data: payload,
-          isFormData: false,
-        }),
-        requestApi({
-          endpoint: "therapist-refresh-token",
-          method: "POST",
-          data: payload,
-          isFormData: false,
-        }),
-      ]);
-    } catch (err) {
-      console.error("Error calling therapist-end-call / refresh-token:", err);
-    }
-
-    // 5. Call session-end
-    try {
-      const res = await requestApi({
-        endpoint: "session-end",
-        method: "POST",
-        data: payload,
-        isFormData: false,
-      });
-      console.log("session-end API response:", res);
-    } catch (err) {
-      console.error("Error calling session-end API:", err);
-    }
-
     // 6. Clean up localStorage
     try {
       localStorage.removeItem(`call_joined_${rawSessionId}`);
       window.dispatchEvent(
         new CustomEvent("callJoinedUpdated", { detail: null })
       );
-    } catch (e) { }
+    } catch (e) {}
 
     // 7. Notify user
     setHasSessionEnded(true);
@@ -665,7 +552,7 @@ const BacktoCalendarContent = () => {
         try {
           const stored = localStorage.getItem(`call_joined_${rawSessionId}`);
           if (stored) currentCallData = JSON.parse(stored);
-        } catch (e) { }
+        } catch (e) {}
 
         const slotDurationSec = getSessionSlotDurationSec(
           sessionData?.session_start_time,
@@ -675,9 +562,9 @@ const BacktoCalendarContent = () => {
         const maxDurationSec =
           Number(
             currentCallData?.patient?.ai_chat_duration ||
-            currentCallData?.ai_chat_duration ||
-            currentCallData?.duration ||
-            slotDurationSec
+              currentCallData?.ai_chat_duration ||
+              currentCallData?.duration ||
+              slotDurationSec
           ) || slotDurationSec;
 
         let startedMs: number | null = null;
@@ -704,7 +591,7 @@ const BacktoCalendarContent = () => {
                 detail: { started_at: new Date(startedMs).toISOString() },
               })
             );
-          } catch (e) { }
+          } catch (e) {}
         }
 
         targetEndTimeMs = startedMs + maxDurationSec * 1000;
@@ -758,8 +645,8 @@ const BacktoCalendarContent = () => {
       console.error("Error auto-storing session recording:", err);
       toast.error(
         err?.response?.data?.message ||
-        err?.message ||
-        "Error storing session recording"
+          err?.message ||
+          "Error storing session recording"
       );
     } finally {
       setIsSavingRecording(false);
@@ -775,14 +662,60 @@ const BacktoCalendarContent = () => {
       setAudioUrl(null);
       setAudioBlob(null);
       setTranscriptText("");
-      setSpeechError("");
-      setSpeechStatus("Starting...");
-      setRecordingTime(0);
-      recordingTimeRef.current = 0;
       transcriptTextRef.current = "";
       finalTranscriptRef.current = "";
       setIsPaused(false);
-      isRecordingRef.current = true;
+
+      const SpeechRecognition =
+        (window as any).SpeechRecognition ||
+        (window as any).webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        try {
+          const recognition = new SpeechRecognition();
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.lang =
+            typeof navigator !== "undefined" && navigator.language
+              ? navigator.language
+              : "en-US";
+
+          recognition.onresult = (event: any) => {
+            let interim = "";
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+              const piece = event.results[i][0].transcript;
+              if (event.results[i].isFinal) {
+                finalTranscriptRef.current +=
+                  (finalTranscriptRef.current ? " " : "") + piece.trim();
+              } else {
+                interim += (interim ? " " : "") + piece.trim();
+              }
+            }
+            const fullTranscript = [finalTranscriptRef.current, interim]
+              .filter(Boolean)
+              .join(" ")
+              .trim();
+
+            setTranscriptText(fullTranscript);
+            transcriptTextRef.current = fullTranscript;
+          };
+
+          recognition.onend = () => {
+            if (
+              mediaRecorderRef.current &&
+              mediaRecorderRef.current.state === "recording"
+            ) {
+              try {
+                recognition.start();
+              } catch (e) {}
+            }
+          };
+
+          recognition.start();
+          recognitionRef.current = recognition;
+        } catch (e) {
+          console.error("Web Speech Recognition error:", e);
+        }
+      }
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
@@ -793,41 +726,35 @@ const BacktoCalendarContent = () => {
       mediaRecorder.onstart = () => {
         setIsRecording(true);
         setIsPaused(false);
-        isRecordingRef.current = true;
         timerIntervalRef.current = setInterval(() => {
-          recordingTimeRef.current += 1;
-          setRecordingTime(recordingTimeRef.current);
+          setRecordingTime((prev) => prev + 1);
         }, 1000);
       };
 
-      mediaRecorder.onstop = async () => {
-        isRecordingRef.current = false;
+      mediaRecorder.onstop = () => {
         setIsRecording(false);
         setIsPaused(false);
-        setSpeechStatus("");
         if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+        if (recognitionRef.current) {
+          try {
+            recognitionRef.current.stop();
+          } catch (e) {}
+        }
         const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         setAudioBlob(blob);
         const url = URL.createObjectURL(blob);
         setAudioUrl(url);
 
-        const durationFormatted = formatTime(recordingTimeRef.current);
-        const spokenTranscript = (
+        const durationFormatted = formatTime(recordingTime);
+        const currentTranscript =
           transcriptTextRef.current.trim() ||
           transcriptText.trim() ||
-          finalTranscriptRef.current.trim()
-        ).trim();
-
-        if (spokenTranscript) {
-          setTranscriptText(spokenTranscript);
-          transcriptTextRef.current = spokenTranscript;
-        }
-
-        const payloadTranscript =
-          spokenTranscript ||
+          finalTranscriptRef.current.trim() ||
           `Session audio recording transcript (${durationFormatted}). Conversation auto-recorded.`;
 
-        uploadRecordingData(blob, payloadTranscript);
+        setTranscriptText(currentTranscript);
+        transcriptTextRef.current = currentTranscript;
+        uploadRecordingData(blob, currentTranscript);
       };
 
       mediaRecorder.start(1000);
@@ -842,12 +769,16 @@ const BacktoCalendarContent = () => {
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state === "recording"
     ) {
-      isRecordingRef.current = false;
       try {
         mediaRecorderRef.current.pause();
-      } catch (e) { }
+      } catch (e) {}
       setIsPaused(true);
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch (e) {}
+      }
       toast("Recording paused");
     }
   };
@@ -857,21 +788,23 @@ const BacktoCalendarContent = () => {
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state === "paused"
     ) {
-      isRecordingRef.current = true;
       try {
         mediaRecorderRef.current.resume();
-      } catch (e) { }
+      } catch (e) {}
       setIsPaused(false);
       timerIntervalRef.current = setInterval(() => {
-        recordingTimeRef.current += 1;
-        setRecordingTime(recordingTimeRef.current);
+        setRecordingTime((prev) => prev + 1);
       }, 1000);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.start();
+        } catch (e) {}
+      }
       toast("Recording resumed");
     }
   };
 
   const stopRecording = () => {
-    isRecordingRef.current = false;
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
@@ -888,7 +821,7 @@ const BacktoCalendarContent = () => {
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
-      } catch (e) { }
+      } catch (e) {}
     }
   };
 
@@ -937,8 +870,8 @@ const BacktoCalendarContent = () => {
       console.error("Error storing session recording:", err);
       toast.error(
         err?.response?.data?.message ||
-        err?.message ||
-        "Error storing session recording"
+          err?.message ||
+          "Error storing session recording"
       );
     } finally {
       setIsSavingRecording(false);
@@ -983,8 +916,8 @@ const BacktoCalendarContent = () => {
       console.error("Error saving private notes:", err);
       toast.error(
         err?.response?.data?.message ||
-        err?.message ||
-        "Error saving private notes"
+          err?.message ||
+          "Error saving private notes"
       );
     } finally {
       setIsSavingNotes(false);
@@ -1037,8 +970,8 @@ const BacktoCalendarContent = () => {
         console.error("Error uploading document:", err);
         toast.error(
           err?.response?.data?.message ||
-          err?.message ||
-          "Error uploading document"
+            err?.message ||
+            "Error uploading document"
         );
       } finally {
         setIsUploadingDoc(false);
@@ -1261,7 +1194,7 @@ const BacktoCalendarContent = () => {
                       className="ps-dash-pulse-dot"
                       style={{ background: "#22c55e" }}
                     ></span>{" "}
-                    Live Speech-to-Text Transcribing... ({speechStatus || "Starting..."})
+                    Live Speech-to-Text Transcribing...
                   </p>
                   <p
                     style={{
@@ -1274,8 +1207,7 @@ const BacktoCalendarContent = () => {
                     }}
                   >
                     {transcriptText ||
-                      speechError ||
-                      "Bolna shuru karein..."}
+                      "Start speaking into the microphone to auto-generate transcript..."}
                   </p>
                 </div>
               )}
@@ -1317,11 +1249,6 @@ const BacktoCalendarContent = () => {
                     >
                       Auto-Generated Session Transcript:
                     </label>
-                    {speechError && !transcriptText && (
-                      <p style={{ fontSize: "12px", color: "#dc2626", marginBottom: "6px" }}>
-                        {speechError}
-                      </p>
-                    )}
                     <textarea
                       className="ps-dash-textarea-box"
                       style={{
@@ -1600,8 +1527,9 @@ const BacktoCalendarContent = () => {
 
               <div className="ps-dash-tabs-row">
                 <div
-                  className={`ps-dash-tab ${activeDocTab === "therapist" ? "ps-dash-active-tab" : ""
-                    }`}
+                  className={`ps-dash-tab ${
+                    activeDocTab === "therapist" ? "ps-dash-active-tab" : ""
+                  }`}
                   onClick={() => setActiveDocTab("therapist")}
                   style={{ cursor: "pointer" }}
                 >
@@ -1611,8 +1539,9 @@ const BacktoCalendarContent = () => {
                   </span>
                 </div>
                 <div
-                  className={`ps-dash-tab ${activeDocTab === "patient" ? "ps-dash-active-tab" : ""
-                    }`}
+                  className={`ps-dash-tab ${
+                    activeDocTab === "patient" ? "ps-dash-active-tab" : ""
+                  }`}
                   onClick={() => setActiveDocTab("patient")}
                   style={{ cursor: "pointer" }}
                 >
