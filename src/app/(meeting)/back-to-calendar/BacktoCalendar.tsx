@@ -202,6 +202,7 @@ const BacktoCalendarContent = () => {
     let restartTimer: ReturnType<typeof setTimeout> | null = null;
     let sessionBase = transcriptTextRef.current.trim();
     let latestSegment = "";
+    let consecutiveAborts = 0;
 
     recognition.onstart = () => {
       console.log("✅ Mic Listening Started");
@@ -215,9 +216,11 @@ const BacktoCalendarContent = () => {
 
     recognition.onspeechstart = () => {
       console.log("🗣️ Aawaz detect hui!");
+      consecutiveAborts = 0;
     };
 
     recognition.onresult = (event: any) => {
+      consecutiveAborts = 0;
       let currentTranscript = "";
       for (let i = 0; i < event.results.length; i++) {
         currentTranscript += event.results[i][0].transcript;
@@ -230,10 +233,20 @@ const BacktoCalendarContent = () => {
     };
 
     recognition.onerror = (event: any) => {
-      console.error("❌ Speech Error:", event?.error);
-      setSpeechStatus(`Error: ${event?.error}`);
-      if (event?.error && event.error !== "no-speech" && event.error !== "aborted") {
-        setSpeechError(`Error: ${event.error}`);
+      const err = event?.error;
+      if (err === "aborted") {
+        consecutiveAborts += 1;
+        console.warn(`⚠️ Speech Recognition aborted (${consecutiveAborts}/3)`);
+        if (consecutiveAborts >= 3) {
+          setSpeechStatus("Mic busy (Audio recording active)");
+          setSpeechError("Speech-to-text aborted because mic is busy with audio/another tab.");
+        }
+        return;
+      }
+      console.error("❌ Speech Error:", err);
+      setSpeechStatus(`Error: ${err}`);
+      if (err && err !== "no-speech") {
+        setSpeechError(`Error: ${err}`);
       }
     };
 
@@ -243,16 +256,16 @@ const BacktoCalendarContent = () => {
         sessionBase = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
         latestSegment = "";
       }
-      if (!isCleanedUp) {
+      if (!isCleanedUp && consecutiveAborts < 3) {
         restartTimer = setTimeout(() => {
-          if (!isCleanedUp) {
+          if (!isCleanedUp && consecutiveAborts < 3) {
             try {
               recognition.start();
             } catch (err) {
               console.error("Restart Error:", err);
             }
           }
-        }, 300);
+        }, 500);
       }
     };
 

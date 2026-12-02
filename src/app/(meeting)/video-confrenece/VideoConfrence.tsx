@@ -316,6 +316,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     let restartTimer: ReturnType<typeof setTimeout> | null = null;
     let sessionBase = transcriptTextRef.current.trim();
     let latestSegment = "";
+    let consecutiveAborts = 0;
 
     recognition.onstart = () => {
       console.log("✅ Mic Listening Started");
@@ -327,9 +328,11 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
     recognition.onspeechstart = () => {
       console.log("🗣️ Aawaz detect hui!");
+      consecutiveAborts = 0;
     };
 
     recognition.onresult = (event: any) => {
+      consecutiveAborts = 0;
       let currentTranscript = "";
       for (let i = 0; i < event.results.length; i++) {
         currentTranscript += event.results[i][0].transcript;
@@ -342,7 +345,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     };
 
     recognition.onerror = (event: any) => {
-      console.error("❌ Speech Error:", event?.error);
+      const err = event?.error;
+      if (err === "aborted") {
+        consecutiveAborts += 1;
+        console.warn(`⚠️ Speech Recognition aborted (${consecutiveAborts}/3)`);
+        return;
+      }
+      console.error("❌ Speech Error:", err);
     };
 
     recognition.onend = () => {
@@ -351,16 +360,16 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         sessionBase = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
         latestSegment = "";
       }
-      if (!isCleanedUp) {
+      if (!isCleanedUp && consecutiveAborts < 3) {
         restartTimer = setTimeout(() => {
-          if (!isCleanedUp) {
+          if (!isCleanedUp && consecutiveAborts < 3) {
             try {
               recognition.start();
             } catch (err) {
               console.error("Restart Error:", err);
             }
           }
-        }, 300);
+        }, 500);
       }
     };
 
