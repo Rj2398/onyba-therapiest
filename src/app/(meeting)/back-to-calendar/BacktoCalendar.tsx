@@ -14,11 +14,6 @@ import { requestApi } from "@/src/utils/api";
 import { Base_image_url } from "@/src/config";
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "@/src/utils/firebaseConfig";
-import {
-  createLiveWhisperSession,
-  preloadWhisperModel,
-  type LiveWhisperSession,
-} from "@/src/utils/browserWhisper";
 import SpeechRecognition, {
   useSpeechRecognition,
 } from "react-speech-recognition";
@@ -185,8 +180,6 @@ const BacktoCalendarContent = () => {
   const [speechError, setSpeechError] = useState<string>("");
   const transcriptTextRef = useRef<string>("");
   const finalTranscriptRef = useRef<string>("");
-  const liveWhisperRef = useRef<LiveWhisperSession | null>(null);
-  const [aiStatus, setAiStatus] = useState<string>("");
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isSavingRecording, setIsSavingRecording] = useState<boolean>(false);
 
@@ -421,20 +414,11 @@ const BacktoCalendarContent = () => {
       }
     }
 
-    let transcriptToUpload = (
+    const transcriptToUpload = (
       transcriptTextRef.current.trim() ||
       transcriptText.trim() ||
       finalTranscriptRef.current.trim()
     ).trim();
-
-    if (!transcriptToUpload && liveWhisperRef.current && audioChunksRef.current.length > 0) {
-      const flushed = await liveWhisperRef.current.flushFinal(audioChunksRef.current);
-      if (flushed) {
-        transcriptToUpload = flushed;
-        setTranscriptText(flushed);
-        transcriptTextRef.current = flushed;
-      }
-    }
 
     const payload = {
       therapy_session_id: String(rawSessionId),
@@ -695,7 +679,6 @@ const BacktoCalendarContent = () => {
   };
 
   const startRecording = async () => {
-    preloadWhisperModel();
     resetTranscript();
     if (browserSupportsSpeechRecognition) {
       try {
@@ -703,6 +686,8 @@ const BacktoCalendarContent = () => {
       } catch (e) {
         console.error("react-speech-recognition start error:", e);
       }
+    } else {
+      setSpeechError("Browser doesn't support speech recognition.");
     }
 
     try {
@@ -714,7 +699,6 @@ const BacktoCalendarContent = () => {
       setAudioBlob(null);
       setTranscriptText("");
       setSpeechError("");
-      setAiStatus("AI Listening...");
       setRecordingTime(0);
       recordingTimeRef.current = 0;
       transcriptTextRef.current = "";
@@ -722,25 +706,9 @@ const BacktoCalendarContent = () => {
       setIsPaused(false);
       isRecordingRef.current = true;
 
-      liveWhisperRef.current = createLiveWhisperSession({
-        onTranscript: (fullText) => {
-          if (!transcript) {
-            setTranscriptText(fullText);
-            transcriptTextRef.current = fullText;
-            finalTranscriptRef.current = fullText;
-          }
-        },
-        onStatus: (status) => {
-          setAiStatus(status);
-        },
-      });
-
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
           audioChunksRef.current.push(event.data);
-          if (!transcript) {
-            void liveWhisperRef.current?.processChunks(audioChunksRef.current);
-          }
         }
       };
 
@@ -758,7 +726,6 @@ const BacktoCalendarContent = () => {
         isRecordingRef.current = false;
         setIsRecording(false);
         setIsPaused(false);
-        setAiStatus("");
         if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
         try {
           await SpeechRecognition.stopListening();
@@ -769,23 +736,11 @@ const BacktoCalendarContent = () => {
         setAudioUrl(url);
 
         const durationFormatted = formatTime(recordingTimeRef.current);
-        let spokenTranscript = (
+        const spokenTranscript = (
           transcriptTextRef.current.trim() ||
           transcriptText.trim() ||
           finalTranscriptRef.current.trim()
         ).trim();
-
-        if (!spokenTranscript && liveWhisperRef.current && audioChunksRef.current.length > 0) {
-          const loadingToast = toast.loading("Finalizing AI transcript...");
-          try {
-            const flushed = await liveWhisperRef.current.flushFinal(audioChunksRef.current);
-            if (flushed) {
-              spokenTranscript = flushed;
-            }
-          } finally {
-            toast.dismiss(loadingToast);
-          }
-        }
 
         if (spokenTranscript) {
           setTranscriptText(spokenTranscript);
@@ -1241,7 +1196,7 @@ const BacktoCalendarContent = () => {
                       className="ps-dash-pulse-dot"
                       style={{ background: "#22c55e" }}
                     ></span>{" "}
-                    Live Speech-to-Text Transcribing... ({aiStatus || (listening ? "Mic On" : "AI Ready")})
+                    Live Speech-to-Text Transcribing... (Microphone: {listening ? "on" : "off"})
                   </p>
                   <p
                     style={{

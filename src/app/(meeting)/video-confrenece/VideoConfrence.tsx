@@ -18,11 +18,6 @@ import AgoraRTC, {
 import { requestApi } from "@/src/utils/api";
 import { Base_image_url } from "@/src/config";
 import { db } from "@/src/utils/firebaseConfig";
-import {
-  createLiveWhisperSession,
-  preloadWhisperModel,
-  type LiveWhisperSession,
-} from "@/src/utils/browserWhisper";
 import SpeechRecognition, {
   useSpeechRecognition,
 } from "react-speech-recognition";
@@ -303,7 +298,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const recognitionRef = useRef<any>(null);
   const transcriptTextRef = useRef<string>("");
   const finalTranscriptRef = useRef<string>("");
-  const liveWhisperRef = useRef<LiveWhisperSession | null>(null);
   const [transcriptText, setTranscriptText] = useState<string>("");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
 
@@ -419,23 +413,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       )
         return;
 
-      preloadWhisperModel();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioStreamRef.current = stream;
 
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
-
-      liveWhisperRef.current = createLiveWhisperSession({
-        onTranscript: (fullText) => {
-          if (!transcriptTextRef.current || liveWhisperRef.current) {
-            setTranscriptText(fullText);
-            transcriptTextRef.current = fullText;
-            finalTranscriptRef.current = fullText;
-          }
-        },
-      });
 
       resetTranscript();
       if (browserSupportsSpeechRecognition) {
@@ -449,9 +432,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
           audioChunksRef.current.push(event.data);
-          if (!liveSpeechTranscript) {
-            void liveWhisperRef.current?.processChunks(audioChunksRef.current);
-          }
         }
       };
 
@@ -545,25 +525,9 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
     }
 
-    let finalSpoken = (
-      transcriptTextRef.current ||
-      finalTranscriptRef.current ||
-      transcriptText ||
-      ""
-    ).trim();
-
-    if (!finalSpoken && liveWhisperRef.current && audioChunksRef.current.length > 0) {
-      const flushed = await liveWhisperRef.current.flushFinal(audioChunksRef.current);
-      if (flushed) {
-        finalSpoken = flushed;
-        setTranscriptText(flushed);
-        transcriptTextRef.current = flushed;
-      }
-    }
-
     return {
       blob: finalBlob,
-      transcript: finalSpoken || "Session audio recording transcript.",
+      transcript: rawSpoken || "Session audio recording transcript.",
     };
   }, [audioBlob, transcriptText]);
 
