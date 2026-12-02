@@ -18,9 +18,6 @@ import AgoraRTC, {
 import { requestApi } from "@/src/utils/api";
 import { Base_image_url } from "@/src/config";
 import { db } from "@/src/utils/firebaseConfig";
-import SpeechRecognition, {
-  useSpeechRecognition,
-} from "react-speech-recognition";
 import {
   collection,
   addDoc,
@@ -301,19 +298,91 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const [transcriptText, setTranscriptText] = useState<string>("");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
 
-  const {
-    transcript: liveSpeechTranscript,
-    resetTranscript,
-    browserSupportsSpeechRecognition,
-  } = useSpeechRecognition();
-
   useEffect(() => {
-    if (liveSpeechTranscript) {
-      setTranscriptText(liveSpeechTranscript);
-      transcriptTextRef.current = liveSpeechTranscript;
-      finalTranscriptRef.current = liveSpeechTranscript;
-    }
-  }, [liveSpeechTranscript]);
+    if (typeof window === "undefined") return;
+
+    const NativeSpeechRecognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+
+    if (!NativeSpeechRecognition) return;
+
+    const recognition = new NativeSpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    let isCleanedUp = false;
+    let restartTimer: ReturnType<typeof setTimeout> | null = null;
+    let sessionBase = transcriptTextRef.current.trim();
+    let latestSegment = "";
+
+    recognition.onstart = () => {
+      console.log("✅ Mic Listening Started");
+    };
+
+    recognition.onaudiostart = () => {
+      console.log("🎤 Audio capture active (Mic signal mil raha hai)");
+    };
+
+    recognition.onspeechstart = () => {
+      console.log("🗣️ Aawaz detect hui!");
+    };
+
+    recognition.onresult = (event: any) => {
+      let currentTranscript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        currentTranscript += event.results[i][0].transcript;
+      }
+      latestSegment = currentTranscript.trim();
+      const combined = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
+      setTranscriptText(combined);
+      transcriptTextRef.current = combined;
+      finalTranscriptRef.current = combined;
+    };
+
+    recognition.onerror = (event: any) => {
+      console.error("❌ Speech Error:", event?.error);
+    };
+
+    recognition.onend = () => {
+      console.log("⚠️ Recognition Ended");
+      if (latestSegment) {
+        sessionBase = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
+        latestSegment = "";
+      }
+      if (!isCleanedUp) {
+        restartTimer = setTimeout(() => {
+          if (!isCleanedUp) {
+            try {
+              recognition.start();
+            } catch (err) {
+              console.error("Restart Error:", err);
+            }
+          }
+        }, 300);
+      }
+    };
+
+    const startTimer = setTimeout(() => {
+      if (!isCleanedUp) {
+        try {
+          recognition.start();
+        } catch (err) {
+          console.error("Start Error:", err);
+        }
+      }
+    }, 100);
+
+    return () => {
+      isCleanedUp = true;
+      clearTimeout(startTimer);
+      if (restartTimer) clearTimeout(restartTimer);
+      try {
+        recognition.abort();
+      } catch (err) {}
+    };
+  }, []);
 
   //started call inlilzie
   const activeSessionId = String(
@@ -420,15 +489,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
 
-      resetTranscript();
-      if (browserSupportsSpeechRecognition) {
-        try {
-          void SpeechRecognition.startListening({ continuous: true });
-        } catch (e) {
-          console.error("react-speech-recognition start error:", e);
-        }
-      }
-
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
           audioChunksRef.current.push(event.data);
@@ -436,9 +496,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       };
 
       mediaRecorder.onstop = () => {
-        try {
-          void SpeechRecognition.stopListening();
-        } catch (e) { }
         if (audioChunksRef.current.length > 0) {
           const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           setAudioBlob(blob);
@@ -452,15 +509,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         err
       );
     }
-  }, [browserSupportsSpeechRecognition, resetTranscript]);
+  }, []);
 
   useEffect(() => {
     startAudioAndTranscriptCapture();
 
     return () => {
-      try {
-        void SpeechRecognition.stopListening();
-      } catch (e) { }
       if (
         mediaRecorderRef.current &&
         mediaRecorderRef.current.state !== "inactive"
@@ -487,10 +541,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       transcriptText ||
       ""
     ).trim();
-
-    try {
-      await SpeechRecognition.stopListening();
-    } catch (e) {}
 
     let finalBlob: Blob;
 

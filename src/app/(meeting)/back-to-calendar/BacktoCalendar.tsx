@@ -14,9 +14,6 @@ import { requestApi } from "@/src/utils/api";
 import { Base_image_url } from "@/src/config";
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "@/src/utils/firebaseConfig";
-import SpeechRecognition, {
-  useSpeechRecognition,
-} from "react-speech-recognition";
 
 const parseDocList = (docData: any) => {
   if (!docData) return [];
@@ -182,21 +179,102 @@ const BacktoCalendarContent = () => {
   const finalTranscriptRef = useRef<string>("");
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [isSavingRecording, setIsSavingRecording] = useState<boolean>(false);
-
-  const {
-    transcript,
-    listening,
-    resetTranscript,
-    browserSupportsSpeechRecognition,
-  } = useSpeechRecognition();
+  const [speechStatus, setSpeechStatus] = useState<string>("");
 
   useEffect(() => {
-    if (transcript) {
-      setTranscriptText(transcript);
-      transcriptTextRef.current = transcript;
-      finalTranscriptRef.current = transcript;
+    if (!isRecording || isPaused) return;
+
+    const NativeSpeechRecognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+
+    if (!NativeSpeechRecognition) {
+      setSpeechError("Browser doesn't support speech recognition (Chrome use karein).");
+      return;
     }
-  }, [transcript]);
+
+    const recognition = new NativeSpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    let isCleanedUp = false;
+    let restartTimer: ReturnType<typeof setTimeout> | null = null;
+    let sessionBase = transcriptTextRef.current.trim();
+    let latestSegment = "";
+
+    recognition.onstart = () => {
+      console.log("✅ Mic Listening Started");
+      setSpeechStatus("Listening...");
+      setSpeechError("");
+    };
+
+    recognition.onaudiostart = () => {
+      console.log("🎤 Audio capture active (Mic signal mil raha hai)");
+    };
+
+    recognition.onspeechstart = () => {
+      console.log("🗣️ Aawaz detect hui!");
+    };
+
+    recognition.onresult = (event: any) => {
+      let currentTranscript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        currentTranscript += event.results[i][0].transcript;
+      }
+      latestSegment = currentTranscript.trim();
+      const combined = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
+      setTranscriptText(combined);
+      transcriptTextRef.current = combined;
+      finalTranscriptRef.current = combined;
+    };
+
+    recognition.onerror = (event: any) => {
+      console.error("❌ Speech Error:", event?.error);
+      setSpeechStatus(`Error: ${event?.error}`);
+      if (event?.error && event.error !== "no-speech" && event.error !== "aborted") {
+        setSpeechError(`Error: ${event.error}`);
+      }
+    };
+
+    recognition.onend = () => {
+      console.log("⚠️ Recognition Ended");
+      if (latestSegment) {
+        sessionBase = [sessionBase, latestSegment].filter(Boolean).join(" ").trim();
+        latestSegment = "";
+      }
+      if (!isCleanedUp) {
+        restartTimer = setTimeout(() => {
+          if (!isCleanedUp) {
+            try {
+              recognition.start();
+            } catch (err) {
+              console.error("Restart Error:", err);
+            }
+          }
+        }, 300);
+      }
+    };
+
+    const startTimer = setTimeout(() => {
+      if (!isCleanedUp) {
+        try {
+          recognition.start();
+        } catch (err) {
+          console.error("Start Error:", err);
+        }
+      }
+    }, 100);
+
+    return () => {
+      isCleanedUp = true;
+      clearTimeout(startTimer);
+      if (restartTimer) clearTimeout(restartTimer);
+      try {
+        recognition.abort();
+      } catch (err) {}
+    };
+  }, [isRecording, isPaused]);
 
   // Notes State
   const [noteText, setNoteText] = useState("");
@@ -362,9 +440,6 @@ const BacktoCalendarContent = () => {
         recognitionRef.current.stop();
       } catch (e) { }
     }
-    try {
-      void SpeechRecognition.stopListening();
-    } catch (e) { }
 
     let blobToUpload: Blob | null = audioBlob;
 
@@ -679,17 +754,6 @@ const BacktoCalendarContent = () => {
   };
 
   const startRecording = async () => {
-    resetTranscript();
-    if (browserSupportsSpeechRecognition) {
-      try {
-        void SpeechRecognition.startListening({ continuous: true });
-      } catch (e) {
-        console.error("react-speech-recognition start error:", e);
-      }
-    } else {
-      setSpeechError("Browser doesn't support speech recognition.");
-    }
-
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
@@ -699,6 +763,7 @@ const BacktoCalendarContent = () => {
       setAudioBlob(null);
       setTranscriptText("");
       setSpeechError("");
+      setSpeechStatus("Starting...");
       setRecordingTime(0);
       recordingTimeRef.current = 0;
       transcriptTextRef.current = "";
@@ -726,10 +791,8 @@ const BacktoCalendarContent = () => {
         isRecordingRef.current = false;
         setIsRecording(false);
         setIsPaused(false);
+        setSpeechStatus("");
         if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-        try {
-          await SpeechRecognition.stopListening();
-        } catch (e) { }
         const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         setAudioBlob(blob);
         const url = URL.createObjectURL(blob);
@@ -772,9 +835,6 @@ const BacktoCalendarContent = () => {
       } catch (e) { }
       setIsPaused(true);
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-      try {
-        void SpeechRecognition.stopListening();
-      } catch (e) { }
       toast("Recording paused");
     }
   };
@@ -793,11 +853,6 @@ const BacktoCalendarContent = () => {
         recordingTimeRef.current += 1;
         setRecordingTime(recordingTimeRef.current);
       }, 1000);
-      if (browserSupportsSpeechRecognition) {
-        try {
-          void SpeechRecognition.startListening({ continuous: true });
-        } catch (e) { }
-      }
       toast("Recording resumed");
     }
   };
@@ -822,9 +877,6 @@ const BacktoCalendarContent = () => {
         recognitionRef.current.stop();
       } catch (e) { }
     }
-    try {
-      void SpeechRecognition.stopListening();
-    } catch (e) { }
   };
 
   const toggleRecording = () => {
@@ -1196,22 +1248,21 @@ const BacktoCalendarContent = () => {
                       className="ps-dash-pulse-dot"
                       style={{ background: "#22c55e" }}
                     ></span>{" "}
-                    Live Speech-to-Text Transcribing... (Microphone: {listening ? "on" : "off"})
+                    Live Speech-to-Text Transcribing... ({speechStatus || "Starting..."})
                   </p>
                   <p
                     style={{
                       fontSize: "13px",
                       color: "#15803d",
-                      fontStyle: transcript || transcriptText ? "normal" : "italic",
+                      fontStyle: transcriptText ? "normal" : "italic",
                       margin: 0,
                       maxHeight: "60px",
                       overflowY: "auto",
                     }}
                   >
-                    {transcript ||
-                      transcriptText ||
+                    {transcriptText ||
                       speechError ||
-                      "Start speaking into the microphone to auto-generate transcript..."}
+                      "Bolna shuru karein..."}
                   </p>
                 </div>
               )}
