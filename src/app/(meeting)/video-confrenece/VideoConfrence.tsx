@@ -412,20 +412,45 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         }
         if (mediaRecorderRef.current?.state === "recording") return;
 
-        // 1. Mic access lo
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-        });
+        // 1. Mic access lo (fallback to Agora's mic track if getUserMedia fails)
+        let stream: MediaStream;
+        let micSource = "getUserMedia";
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+          });
+        } catch (micErr) {
+          console.warn("getUserMedia failed, trying Agora mic track:", micErr);
+          const agoraTrack = localMicTrackRef.current?.getMediaStreamTrack?.();
+          if (!agoraTrack || agoraTrack.readyState !== "live") {
+            throw micErr;
+          }
+          micSource = "agoraTrack.clone";
+          stream = new MediaStream([agoraTrack.clone()]);
+        }
         if (isCancelled?.()) {
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
         audioStreamRef.current = stream;
+        console.log("🎙️ Recording mic stream ready:", {
+          micSource,
+          tracks: stream.getAudioTracks().map((t) => ({
+            label: t.label,
+            enabled: t.enabled,
+            muted: t.muted,
+            readyState: t.readyState,
+          })),
+        });
 
         // 2. MediaRecorder start karo (Blob banane ke liye)
         const mediaRecorder = new MediaRecorder(stream);
         mediaRecorderRef.current = mediaRecorder;
         audioChunksRef.current = [];
+        console.log("🔴 MediaRecorder initialized:", {
+          mimeType: mediaRecorder.mimeType,
+          state: mediaRecorder.state,
+        });
 
         mediaRecorder.ondataavailable = (e) => {
           if (e.data && e.data.size > 0) {
@@ -434,12 +459,24 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           }
         };
 
+        mediaRecorder.onerror = (event: any) => {
+          console.error("MediaRecorder error:", event?.error || event);
+        };
+
         mediaRecorder.onstop = () => {
+          const mimeType = mediaRecorder.mimeType || "audio/webm";
           const finalBlob = new Blob(audioChunksRef.current, {
-            type: "audio/webm",
+            type: mimeType,
           });
           setAudioBlob(finalBlob);
-          console.log("✅ Final Audio Blob:", finalBlob);
+          console.log(
+            "✅ Final Audio Blob:",
+            finalBlob.size,
+            "bytes, chunks:",
+            audioChunksRef.current.length,
+            "type:",
+            finalBlob.type
+          );
           stream.getTracks().forEach((track) => track.stop());
         };
 
@@ -506,6 +543,17 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     };
   }, [startAudioAndTranscriptCapture]);
 
+  // Retry starting audio capture once Agora mic track is ready if initial mount attempt failed
+  useEffect(() => {
+    if (
+      localMicrophoneTrack &&
+      !isCallEnded &&
+      mediaRecorderRef.current?.state !== "recording"
+    ) {
+      void startAudioAndTranscriptCapture();
+    }
+  }, [localMicrophoneTrack, isCallEnded, startAudioAndTranscriptCapture]);
+
   const getRecordingData = useCallback(async (): Promise<{
     blob: Blob;
     transcript: string;
@@ -522,6 +570,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
     ) {
+      const recorder = mediaRecorderRef.current;
       finalBlob = await new Promise<Blob>((resolve) => {
         let resolved = false;
         const finish = () => {
@@ -530,16 +579,25 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           if (audioStreamRef.current) {
             audioStreamRef.current.getTracks().forEach((track) => track.stop());
           }
-          const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+          const mimeType = recorder.mimeType || "audio/webm";
+          const blob = new Blob(audioChunksRef.current, { type: mimeType });
+          console.log(
+            "getRecordingData finalBlob:",
+            blob.size,
+            "bytes, chunks:",
+            audioChunksRef.current.length,
+            "type:",
+            blob.type
+          );
           setAudioBlob(blob);
           resolve(blob);
         };
 
-        mediaRecorderRef.current!.onstop = finish;
+        recorder.onstop = finish;
         setTimeout(finish, 1500);
 
         try {
-          mediaRecorderRef.current!.stop();
+          recorder.stop();
         } catch (e) {
           finish();
         }
@@ -547,6 +605,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     } else {
       finalBlob =
         audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
+      console.log(
+        "getRecordingData (already inactive) blob:",
+        finalBlob.size,
+        "bytes, chunks:",
+        audioChunksRef.current.length
+      );
     }
 
     const finalText = (
@@ -1167,12 +1231,23 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       searchParams.get("id") ||
       "";
 
+    if (!blob || blob.size === 0) {
+      throw new Error("Recorded audio blob is empty (0 bytes)");
+    }
+
     const audioFile = new File(
       [blob],
       `session_recording_${sessionId}_${Date.now()}.webm`,
       {
         type: blob.type || "audio/webm",
       }
+    );
+    console.log(
+      "Uploading recording file:",
+      audioFile.name,
+      audioFile.size,
+      "bytes",
+      audioFile.type
     );
 
     const textToSend = (transcriptToSend || "").trim();
@@ -1198,12 +1273,26 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       console.error("Error reading token:", err);
     }
 
-    const res = await axios.post("/api/store-session-recording", formData, {
+    const uploadUrl = "/api/store-session-recording";
+    const blobUrl = URL.createObjectURL(blob);
+    console.log("📤 [VideoConfrence] Uploading recording:", {
+      url: uploadUrl,
+      therapy_session_id: String(sessionId),
+      fileName: audioFile.name,
+      fileSizeBytes: audioFile.size,
+      fileType: audioFile.type,
+      blobUrl,
+      transcript: textToSend || "Session audio recording transcript.",
+      hasAuthToken: Boolean(authToken),
+    });
+
+    const res = await axios.post(uploadUrl, formData, {
       headers: {
         Accept: "*/*",
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },
     });
+    console.log("✅ [VideoConfrence] Upload response:", res.status, res.data);
 
     return res.data;
   };

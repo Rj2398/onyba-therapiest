@@ -4,6 +4,7 @@ import CompleteSession from './CompleteSession';
 import { useSearchParams } from 'next/navigation';
 import { requestApi } from '@/src/utils/api';
 import axios from 'axios';
+import toast from 'react-hot-toast';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/src/utils/firebaseConfig';
 
@@ -42,12 +43,23 @@ const EndSession: React.FC<EndSessionProps> = ({
     searchParams.get("id");
 
   const executeRecordingUpload = async (blob: Blob, transcriptToSend: string) => {
+    if (!blob || blob.size === 0) {
+      throw new Error("Recorded audio blob is empty (0 bytes)");
+    }
+
     const audioFile = new File(
       [blob],
       `session_recording_${effectiveSessionId}_${Date.now()}.webm`,
       {
         type: blob.type || "audio/webm",
       }
+    );
+    console.log(
+      "EndSession uploading file:",
+      audioFile.name,
+      audioFile.size,
+      "bytes",
+      audioFile.type
     );
 
     const textToSend = (transcriptToSend || "").trim();
@@ -73,12 +85,26 @@ const EndSession: React.FC<EndSessionProps> = ({
       console.error("Error reading token:", err);
     }
 
-    const res = await axios.post("/api/store-session-recording", formData, {
+    const uploadUrl = "/api/store-session-recording";
+    const blobUrl = URL.createObjectURL(blob);
+    console.log("📤 [EndSession] Uploading recording:", {
+      url: uploadUrl,
+      therapy_session_id: String(effectiveSessionId),
+      fileName: audioFile.name,
+      fileSizeBytes: audioFile.size,
+      fileType: audioFile.type,
+      blobUrl,
+      transcript: textToSend || "Session audio recording transcript.",
+      hasAuthToken: Boolean(token),
+    });
+
+    const res = await axios.post(uploadUrl, formData, {
       headers: {
         Accept: "*/*",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
     });
+    console.log("✅ [EndSession] Upload response:", res.status, res.data);
 
     return res.data;
   };
@@ -105,16 +131,21 @@ const EndSession: React.FC<EndSessionProps> = ({
           }
         }
 
-        const fallbackBlob =
-          blobToUpload && blobToUpload.size > 0
-            ? blobToUpload
-            : new Blob([""], { type: "audio/webm" });
-
-        try {
-          const uploadRes = await executeRecordingUpload(fallbackBlob, transcriptToUpload);
-          console.log("store-session-recording API response:", uploadRes);
-        } catch (uploadErr) {
-          console.error("Error in executeRecordingUpload:", uploadErr);
+        if (blobToUpload && blobToUpload.size > 0) {
+          try {
+            const uploadRes = await executeRecordingUpload(
+              blobToUpload,
+              transcriptToUpload
+            );
+            console.log("store-session-recording API response:", uploadRes);
+          } catch (uploadErr) {
+            console.error("Error in executeRecordingUpload:", uploadErr);
+          }
+        } else {
+          console.error(
+            "Skipping recording upload: audio blob is empty (0 bytes)."
+          );
+          toast.error("Recording audio was empty (0 bytes), skipping upload.");
         }
 
         // 2. Update Firebase call status to "ended"
