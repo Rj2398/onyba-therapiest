@@ -399,114 +399,87 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     };
   }, [activeSessionId]);
 
+  const recognitionRef = useRef<any>(null);
+
   const startAudioAndTranscriptCapture = useCallback(
     async (isCancelled?: () => boolean) => {
       try {
-        if (typeof window === "undefined") return;
+        if (
+          typeof window === "undefined" ||
+          !navigator.mediaDevices?.getUserMedia
+        ) {
+          return;
+        }
         if (mediaRecorderRef.current?.state === "recording") return;
 
-        let stream: MediaStream | null = null;
-        const agoraMicTrack = localMicTrackRef.current?.getMediaStreamTrack?.();
-        if (agoraMicTrack && agoraMicTrack.readyState === "live") {
-          stream = new MediaStream([agoraMicTrack.clone()]);
-        } else if (navigator.mediaDevices?.getUserMedia) {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        }
-
-        if (!stream) return;
+        // 1. Mic access lo
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
         if (isCancelled?.()) {
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
         audioStreamRef.current = stream;
 
-        let recordStream: MediaStream = stream;
-        try {
-          const AudioCtx =
-            window.AudioContext || (window as any).webkitAudioContext;
-          if (AudioCtx) {
-            const audioCtx = new AudioCtx();
-            if (audioCtx.state === "suspended") {
-              await audioCtx.resume().catch(() => {});
-            }
-
-            if (audioCtx.state === "running") {
-              const destination = audioCtx.createMediaStreamDestination();
-              const localSource = audioCtx.createMediaStreamSource(stream);
-              localSource.connect(destination);
-
-              mixAudioContextRef.current = audioCtx;
-              mixDestinationRef.current = destination;
-              connectedRemoteAudioIdsRef.current.clear();
-              recordStream = destination.stream;
-            } else {
-              void audioCtx.close().catch(() => {});
-            }
-          }
-        } catch (mixErr) {
-          console.warn("AudioContext mix init fallback to local mic:", mixErr);
-        }
-
-        const mediaRecorder = new MediaRecorder(recordStream);
+        // 2. MediaRecorder start karo (Blob banane ke liye)
+        const mediaRecorder = new MediaRecorder(stream);
         mediaRecorderRef.current = mediaRecorder;
         audioChunksRef.current = [];
 
-        mediaRecorder.ondataavailable = (event) => {
-          if (event.data && event.data.size > 0) {
-            audioChunksRef.current.push(event.data);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            audioChunksRef.current.push(e.data);
+            console.log("Chunk aaya:", e.data.size, "bytes");
           }
         };
 
         mediaRecorder.onstop = () => {
-          if (audioChunksRef.current.length > 0) {
-            const blob = new Blob(audioChunksRef.current, {
-              type: "audio/webm",
-            });
-            setAudioBlob(blob);
-            console.log("🎙️ Recording stopped, blob size:", blob.size);
-          }
+          const finalBlob = new Blob(audioChunksRef.current, {
+            type: "audio/webm",
+          });
+          setAudioBlob(finalBlob);
+          console.log("✅ Final Audio Blob:", finalBlob);
+          stream.getTracks().forEach((track) => track.stop());
         };
 
-        mediaRecorder.start(1000);
-        console.log(
-          "🎙️ Audio recording started (mixed:",
-          recordStream !== stream,
-          ")"
-        );
+        mediaRecorder.start(1000); // Har 1 sec me chunk capture karega
+
+        // 3. Live Speech-to-Text (Chrome/Edge me chalega)
+        const SpeechRecognition =
+          (window as any).SpeechRecognition ||
+          (window as any).webkitSpeechRecognition;
+
+        if (SpeechRecognition) {
+          const recognition = new SpeechRecognition();
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.lang = "en-US";
+
+          recognition.onresult = (event: any) => {
+            let text = "";
+            for (let i = 0; i < event.results.length; i++) {
+              text += event.results[i][0].transcript + " ";
+            }
+            const trimmed = text.trim();
+            transcriptTextRef.current = trimmed;
+            finalTranscriptRef.current = trimmed;
+            setTranscriptText(trimmed);
+          };
+
+          recognition.onerror = (err: any) => {
+            console.warn("Speech error:", err?.error);
+          };
+
+          recognition.start();
+          recognitionRef.current = recognition;
+        }
       } catch (err) {
-        console.warn("Could not start background audio recording:", err);
+        console.error("Mic Error:", err);
       }
     },
     []
   );
-
-  // Dynamically mix patient remote Agora audio into the ongoing MediaRecorder stream
-  useEffect(() => {
-    const audioCtx = mixAudioContextRef.current;
-    const destination = mixDestinationRef.current;
-    if (!audioCtx || !destination || !remoteUsers?.length) return;
-
-    remoteUsers.forEach((user: any) => {
-      const mediaTrack = user?.audioTrack?.getMediaStreamTrack?.();
-      if (!mediaTrack) return;
-
-      const key = `${user.uid}_${mediaTrack.id}`;
-      if (connectedRemoteAudioIdsRef.current.has(key)) return;
-
-      try {
-        if (audioCtx.state === "suspended") {
-          void audioCtx.resume().catch(() => {});
-        }
-        const remoteStream = new MediaStream([mediaTrack]);
-        const remoteSource = audioCtx.createMediaStreamSource(remoteStream);
-        remoteSource.connect(destination);
-        connectedRemoteAudioIdsRef.current.add(key);
-        console.log("Mixed remote patient audio into recording:", key);
-      } catch (err) {
-        console.warn("Failed to mix remote audio track:", err);
-      }
-    });
-  }, [remoteUsers]);
 
   useEffect(() => {
     let cancelled = false;
@@ -522,14 +495,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           mediaRecorderRef.current.stop();
         } catch (e) {}
       }
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch (e) {}
+      }
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach((track) => track.stop());
-      }
-      if (mixAudioContextRef.current) {
-        void mixAudioContextRef.current.close().catch(() => {});
-        mixAudioContextRef.current = null;
-        mixDestinationRef.current = null;
-        connectedRemoteAudioIdsRef.current.clear();
       }
     };
   }, [startAudioAndTranscriptCapture]);
@@ -538,6 +510,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     blob: Blob;
     transcript: string;
   }> => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (e) {}
+    }
+
     let finalBlob: Blob;
 
     if (
@@ -571,11 +549,18 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         audioBlob || new Blob(audioChunksRef.current, { type: "audio/webm" });
     }
 
+    const finalText = (
+      transcriptTextRef.current ||
+      finalTranscriptRef.current ||
+      transcriptText ||
+      ""
+    ).trim();
+
     return {
       blob: finalBlob,
-      transcript: "Session audio recording transcript.",
+      transcript: finalText || "Session audio recording transcript.",
     };
-  }, [audioBlob]);
+  }, [audioBlob, transcriptText]);
 
   // Private Notes State & Rich Text Editor Handlers
   const [privateNotesText, setPrivateNotesText] = useState<string>("");
