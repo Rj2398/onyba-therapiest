@@ -397,6 +397,7 @@ const Dashboard = () => {
       }
 
       const now = Date.now();
+      // const now = 1796293800000
 
       // If current time has already passed the session end time, session cannot be started
       if (now > sessionEndDateTime) {

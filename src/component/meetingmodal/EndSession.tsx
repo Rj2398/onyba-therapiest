@@ -10,6 +10,7 @@ import { db } from '@/src/utils/firebaseConfig';
 
 export interface EndSessionProps {
   sessionId?: string | number;
+  modalId?: string;
   audioBlob?: Blob | null;
   transcript?: string;
   getRecordingData?: () => Promise<{ blob: Blob; transcript: string }>;
@@ -23,6 +24,7 @@ export interface EndSessionProps {
 
 const EndSession: React.FC<EndSessionProps> = ({
   sessionId,
+  modalId = "endSessionModal",
   audioBlob,
   transcript,
   getRecordingData,
@@ -51,30 +53,19 @@ const EndSession: React.FC<EndSessionProps> = ({
       [blob],
       `session_recording_${effectiveSessionId}_${Date.now()}.webm`,
       {
-        type: blob.type || "audio/webm",
+        type: "audio/webm",
       }
     );
-    console.log(
-      "EndSession uploading file:",
-      audioFile.name,
-      audioFile.size,
-      "bytes",
-      audioFile.type
-    );
 
-    const textToSend = (transcriptToSend || "").trim();
+    const textToSend = (
+      transcriptToSend || "Session audio recording transcript."
+    ).trim();
 
     const formData = new FormData();
     formData.append("therapy_session_id", String(effectiveSessionId));
     formData.append("session_recording_url", audioFile);
-    formData.append(
-      "session_recording_text",
-      textToSend || "Session audio recording transcript."
-    );
-    formData.append(
-      "transcript",
-      textToSend || "Session audio recording transcript."
-    );
+    formData.append("session_recording_text", textToSend);
+    formData.append("transcript", textToSend);
 
     let token: string | undefined;
     try {
@@ -87,26 +78,31 @@ const EndSession: React.FC<EndSessionProps> = ({
 
     const uploadUrl = "/api/store-session-recording";
     const blobUrl = URL.createObjectURL(blob);
-    console.log("📤 [EndSession] Uploading recording:", {
-      url: uploadUrl,
-      therapy_session_id: String(effectiveSessionId),
-      fileName: audioFile.name,
-      fileSizeBytes: audioFile.size,
-      fileType: audioFile.type,
-      blobUrl,
-      transcript: textToSend || "Session audio recording transcript.",
-      hasAuthToken: Boolean(token),
-    });
 
-    const res = await axios.post(uploadUrl, formData, {
-      headers: {
-        Accept: "*/*",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-    console.log("✅ [EndSession] Upload response:", res.status, res.data);
+    try {
+      console.log("📤 [EndSession] Uploading recording:", {
+        url: uploadUrl,
+        therapy_session_id: String(effectiveSessionId),
+        fileName: audioFile.name,
+        fileSizeBytes: audioFile.size,
+        fileType: audioFile.type,
+        blobUrl,
+        transcript: textToSend,
+        hasAuthToken: Boolean(token),
+      });
 
-    return res.data;
+      const res = await axios.post(uploadUrl, formData, {
+        headers: {
+          Accept: "*/*",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      console.log("✅ [EndSession] Upload response:", res.status, res.data);
+
+      return res.data;
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
   };
 
   const handleConfirmEndSession = async () => {
@@ -121,9 +117,15 @@ const EndSession: React.FC<EndSessionProps> = ({
         let blobToUpload = audioBlob;
         let transcriptToUpload = transcript || "";
 
-        if (getRecordingData) {
+        const recordingResolver =
+          getRecordingData ||
+          (typeof window !== "undefined"
+            ? (window as any).__onybaGetRecordingData
+            : undefined);
+
+        if (recordingResolver) {
           try {
-            const data = await getRecordingData();
+            const data = await recordingResolver();
             if (data.blob) blobToUpload = data.blob;
             if (data.transcript) transcriptToUpload = data.transcript;
           } catch (e) {
@@ -138,8 +140,12 @@ const EndSession: React.FC<EndSessionProps> = ({
               transcriptToUpload
             );
             console.log("store-session-recording API response:", uploadRes);
-          } catch (uploadErr) {
-            console.error("Error in executeRecordingUpload:", uploadErr);
+          } catch (uploadErr: any) {
+            console.error("❌ [EndSession] Upload failed:", {
+              status: uploadErr?.response?.status,
+              data: uploadErr?.response?.data,
+              message: uploadErr?.message,
+            });
           }
         } else {
           console.error(
@@ -209,7 +215,7 @@ const EndSession: React.FC<EndSessionProps> = ({
 
   return (
     <>
-      <div className="modal fade" id="endSessionModal" tabIndex={-1} aria-hidden="true">
+      <div className="modal fade" id={modalId} tabIndex={-1} aria-hidden="true">
         <div className="modal-dialog modal-dialog-centered onyba-end-dialog">
           <div className="modal-content onyba-end-content">
 

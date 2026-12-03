@@ -625,6 +625,18 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     };
   }, [audioBlob, transcriptText]);
 
+  // Expose getRecordingData globally so Header's EndSession modal can also fetch active recording
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      (window as any).__onybaGetRecordingData = getRecordingData;
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        delete (window as any).__onybaGetRecordingData;
+      }
+    };
+  }, [getRecordingData]);
+
   // Private Notes State & Rich Text Editor Handlers
   const [privateNotesText, setPrivateNotesText] = useState<string>("");
   const [isSubmittingPrivateNotes, setIsSubmittingPrivateNotes] =
@@ -1238,30 +1250,19 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       [blob],
       `session_recording_${sessionId}_${Date.now()}.webm`,
       {
-        type: blob.type || "audio/webm",
+        type: "audio/webm",
       }
     );
-    console.log(
-      "Uploading recording file:",
-      audioFile.name,
-      audioFile.size,
-      "bytes",
-      audioFile.type
-    );
 
-    const textToSend = (transcriptToSend || "").trim();
+    const textToSend = (
+      transcriptToSend || "Session audio recording transcript."
+    ).trim();
 
     const formData = new FormData();
     formData.append("therapy_session_id", String(sessionId));
     formData.append("session_recording_url", audioFile);
-    formData.append(
-      "session_recording_text",
-      textToSend || "Session audio recording transcript."
-    );
-    formData.append(
-      "transcript",
-      textToSend || "Session audio recording transcript."
-    );
+    formData.append("session_recording_text", textToSend);
+    formData.append("transcript", textToSend);
 
     let authToken: string | undefined;
     try {
@@ -1274,26 +1275,31 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
     const uploadUrl = "/api/store-session-recording";
     const blobUrl = URL.createObjectURL(blob);
-    console.log("📤 [VideoConfrence] Uploading recording:", {
-      url: uploadUrl,
-      therapy_session_id: String(sessionId),
-      fileName: audioFile.name,
-      fileSizeBytes: audioFile.size,
-      fileType: audioFile.type,
-      blobUrl,
-      transcript: textToSend || "Session audio recording transcript.",
-      hasAuthToken: Boolean(authToken),
-    });
 
-    const res = await axios.post(uploadUrl, formData, {
-      headers: {
-        Accept: "*/*",
-        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-      },
-    });
-    console.log("✅ [VideoConfrence] Upload response:", res.status, res.data);
+    try {
+      console.log("📤 [VideoConfrence] Uploading recording:", {
+        url: uploadUrl,
+        therapy_session_id: String(sessionId),
+        fileName: audioFile.name,
+        fileSizeBytes: audioFile.size,
+        fileType: audioFile.type,
+        blobUrl,
+        transcript: textToSend,
+        hasAuthToken: Boolean(authToken),
+      });
 
-    return res.data;
+      const res = await axios.post(uploadUrl, formData, {
+        headers: {
+          Accept: "*/*",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+      });
+      console.log("✅ [VideoConfrence] Upload response:", res.status, res.data);
+
+      return res.data;
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
   };
 
   const handleConfirmLeaveAndEndSession = async () => {
@@ -1329,8 +1335,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             transcriptToUpload
           );
           console.log("Session recording saved:", uploadRes);
-        } catch (uploadErr) {
-          console.error("Error uploading recording on leave:", uploadErr);
+        } catch (uploadErr: any) {
+          console.error("❌ [VideoConfrence] Upload failed:", {
+            status: uploadErr?.response?.status,
+            data: uploadErr?.response?.data,
+            message: uploadErr?.message,
+          });
           toast.error("Recording could not be uploaded. Ending the call anyway.");
         }
       }
@@ -1351,27 +1361,27 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         };
 
         try {
-          // await Promise.allSettled([
-          //   requestApi({
-          //     endpoint: "therapist-end-call",
-          //     method: "POST",
-          //     data: payload,
-          //     isFormData: false,
-          //   }),
-          //   requestApi({
-          //     endpoint: "therapist-refresh-token",
-          //     method: "POST",
-          //     data: payload,
-          //     isFormData: false,
-          //   }),
-          // ]);
+          await Promise.allSettled([
+            requestApi({
+              endpoint: "therapist-end-call",
+              method: "POST",
+              data: payload,
+              isFormData: false,
+            }),
+            requestApi({
+              endpoint: "therapist-refresh-token",
+              method: "POST",
+              data: payload,
+              isFormData: false,
+            }),
+          ]);
 
-          // await requestApi({
-          //   endpoint: "session-end",
-          //   method: "POST",
-          //   data: payload,
-          //   isFormData: false,
-          // });
+          await requestApi({
+            endpoint: "session-end",
+            method: "POST",
+            data: payload,
+            isFormData: false,
+          });
         } catch (endApiErr) {
           console.error("Error calling end-session APIs on leave:", endApiErr);
         }
@@ -1444,6 +1454,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         target.closest("#sessionLeaveConfirmModal") ||
         target.closest(".ps-leave-session-overlay") ||
         target.closest("#endSessionModal") ||
+        target.closest("#videoEndSessionModal") ||
         target.closest("#aiSummaryModal") ||
         target.closest(".modal") ||
         target.closest(".modal-backdrop")
@@ -1453,6 +1464,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
       if (
         target.closest('[data-bs-target="#endSessionModal"]') ||
+        target.closest('[data-bs-target="#videoEndSessionModal"]') ||
         target.closest(".ps-session-dock-btn-end") ||
         target.closest(".action-btn-outline")
       ) {
@@ -1561,27 +1573,27 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         };
 
         try {
-          // await Promise.allSettled([
-          //   requestApi({
-          //     endpoint: "therapist-end-call",
-          //     method: "POST",
-          //     data: payload,
-          //     isFormData: false,
-          //   }),
-          //   requestApi({
-          //     endpoint: "therapist-refresh-token",
-          //     method: "POST",
-          //     data: payload,
-          //     isFormData: false,
-          //   }),
-          // ]);
+          await Promise.allSettled([
+            requestApi({
+              endpoint: "therapist-end-call",
+              method: "POST",
+              data: payload,
+              isFormData: false,
+            }),
+            requestApi({
+              endpoint: "therapist-refresh-token",
+              method: "POST",
+              data: payload,
+              isFormData: false,
+            }),
+          ]);
 
-          // await requestApi({
-          //   endpoint: "session-end",
-          //   method: "POST",
-          //   data: payload,
-          //   isFormData: false,
-          // });
+          await requestApi({
+            endpoint: "session-end",
+            method: "POST",
+            data: payload,
+            isFormData: false,
+          });
         } catch (endApiErr) {
           console.error("Error calling end-session APIs on leave:", endApiErr);
         }
@@ -2384,7 +2396,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             <button
               className="ps-session-dock-btn ps-session-dock-btn-end"
               data-bs-toggle="modal"
-              data-bs-target="#endSessionModal"
+              data-bs-target="#videoEndSessionModal"
             >
               <div className="ps-session-dock-icon-circle">
                 <img src="/images/endCallicon.png" alt="endCallicon" />
@@ -3298,6 +3310,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
       <EndSession
         sessionId={rawSessionId || undefined}
+        modalId="videoEndSessionModal"
         audioBlob={audioBlob}
         transcript={transcriptText || transcriptTextRef.current}
         getRecordingData={getRecordingData}
