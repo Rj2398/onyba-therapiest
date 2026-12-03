@@ -86,13 +86,13 @@ const getDocList = (docData: any) => {
       const ext = extMatch ? extMatch[1].toUpperCase() : "DOC";
       const fullUrl =
         trimmed.startsWith("http://") ||
-        trimmed.startsWith("https://") ||
-        trimmed.startsWith("data:")
+          trimmed.startsWith("https://") ||
+          trimmed.startsWith("data:")
           ? trimmed
           : `${Base_image_url.replace(/\/+$/, "")}/${trimmed.replace(
-              /^\/+/,
-              ""
-            )}`;
+            /^\/+/,
+            ""
+          )}`;
       return {
         id: idx,
         file_name: fileName,
@@ -109,9 +109,9 @@ const getDocList = (docData: any) => {
           rawUrl.startsWith("data:")
           ? rawUrl
           : `${Base_image_url.replace(/\/+$/, "")}/${rawUrl.replace(
-              /^\/+/,
-              ""
-            )}`
+            /^\/+/,
+            ""
+          )}`
         : "";
       const fileName =
         item.file_name ||
@@ -193,9 +193,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       rawDoctorImg.startsWith("data:") ||
       rawDoctorImg.startsWith("/")
       ? rawDoctorImg
-      : `${Base_image_url}${
-          rawDoctorImg.startsWith("/") ? "" : "/"
-        }${rawDoctorImg}`
+      : `${Base_image_url}${rawDoctorImg.startsWith("/") ? "" : "/"
+      }${rawDoctorImg}`
     : "/images/dash-user-icon.svg";
 
   // Camera Device Presence Detection
@@ -318,12 +317,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   // Initialize Call Status in Firestore
   const activeSessionId = String(
     rawSessionId ??
-      therapySessionId ??
-      videoCallSession?.therapy_session_id ??
-      searchParams.get("therapy_session_id") ??
-      searchParams.get("session_id") ??
-      searchParams.get("id") ??
-      ""
+    therapySessionId ??
+    videoCallSession?.therapy_session_id ??
+    searchParams.get("therapy_session_id") ??
+    searchParams.get("session_id") ??
+    searchParams.get("id") ??
+    ""
   ).trim();
   const [callStatus, setCallStatus] = useState<"ongoing" | "ended">("ongoing");
 
@@ -530,12 +529,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       ) {
         try {
           mediaRecorderRef.current.stop();
-        } catch (e) {}
+        } catch (e) { }
       }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch (e) {}
+        } catch (e) { }
       }
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -561,7 +560,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
-      } catch (e) {}
+      } catch (e) { }
     }
 
     let finalBlob: Blob;
@@ -642,7 +641,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         const elem = videoPanelRef.current;
         if (elem) {
           if (elem.requestFullscreen) {
-            elem.requestFullscreen().catch(() => {});
+            elem.requestFullscreen().catch(() => { });
           } else if ((elem as any).webkitRequestFullscreen) {
             (elem as any).webkitRequestFullscreen();
           } else if ((elem as any).msRequestFullscreen) {
@@ -655,7 +654,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           (document as any).webkitFullscreenElement)
       ) {
         if (document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
+          document.exitFullscreen().catch(() => { });
         } else if ((document as any).webkitExitFullscreen) {
           (document as any).webkitExitFullscreen();
         }
@@ -760,8 +759,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       console.error("Error submitting private notes:", err);
       toast.error(
         err?.response?.data?.message ||
-          err?.message ||
-          "Error submitting private notes"
+        err?.message ||
+        "Error submitting private notes"
       );
     } finally {
       setIsSubmittingPrivateNotes(false);
@@ -846,13 +845,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       if (docData) {
         const therapistDocs = getDocList(
           docData.therapist_document ||
-            docData.shared_by_therapist ||
-            docData.therapist_documents
+          docData.shared_by_therapist ||
+          docData.therapist_documents
         );
         const patientDocs = getDocList(
           docData.patient_document ||
-            docData.shared_by_patient ||
-            docData.patient_documents
+          docData.shared_by_patient ||
+          docData.patient_documents
         );
         setTherapistDocuments(therapistDocs);
         setPatientDocuments(patientDocs);
@@ -910,8 +909,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         const uploadedFilePath = Array.isArray(response?.data)
           ? response.data[0]
           : response?.data?.file_url ||
-            response?.data?.url ||
-            response?.data?.document;
+          response?.data?.url ||
+          response?.data?.document;
 
         const uploadedDocObj = {
           id: Date.now(),
@@ -929,8 +928,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       console.error("Error uploading document in VideoConference:", err);
       toast.error(
         err?.response?.data?.message ||
-          err?.message ||
-          "Error uploading document"
+        err?.message ||
+        "Error uploading document"
       );
     } finally {
       setIsUploadingDoc(false);
@@ -948,13 +947,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         try {
           const res = val.toMillis();
           if (typeof res === "number" && !isNaN(res) && res > 0) return res;
-        } catch (e) {}
+        } catch (e) { }
       }
       if (typeof val?.toDate === "function") {
         try {
           const d = val.toDate();
           if (d && !isNaN(d.getTime())) return d.getTime();
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (
@@ -1178,7 +1177,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
     const tName = therapistData?.name
       ? `Dr. ${therapistData.name} ${therapistData.surname_one || ""}`.trim() +
-        " (Host)"
+      " (Host)"
       : `${doctorFullName} (Host)`;
 
     const tImg = therapistData?.profile_image
@@ -1191,9 +1190,9 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
     const pImg = patientData?.profile_image
       ? getFullImgUrl(
-          patientData.profile_image,
-          "/images/header-user-right-profile.svg"
-        )
+        patientData.profile_image,
+        "/images/header-user-right-profile.svg"
+      )
       : "/images/header-user-right-profile.svg";
 
     setTherapistDisplayName(tName);
@@ -1352,27 +1351,27 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         };
 
         try {
-          await Promise.allSettled([
-            requestApi({
-              endpoint: "therapist-end-call",
-              method: "POST",
-              data: payload,
-              isFormData: false,
-            }),
-            requestApi({
-              endpoint: "therapist-refresh-token",
-              method: "POST",
-              data: payload,
-              isFormData: false,
-            }),
-          ]);
+          // await Promise.allSettled([
+          //   requestApi({
+          //     endpoint: "therapist-end-call",
+          //     method: "POST",
+          //     data: payload,
+          //     isFormData: false,
+          //   }),
+          //   requestApi({
+          //     endpoint: "therapist-refresh-token",
+          //     method: "POST",
+          //     data: payload,
+          //     isFormData: false,
+          //   }),
+          // ]);
 
-          await requestApi({
-            endpoint: "session-end",
-            method: "POST",
-            data: payload,
-            isFormData: false,
-          });
+          // await requestApi({
+          //   endpoint: "session-end",
+          //   method: "POST",
+          //   data: payload,
+          //   isFormData: false,
+          // });
         } catch (endApiErr) {
           console.error("Error calling end-session APIs on leave:", endApiErr);
         }
@@ -1562,27 +1561,27 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         };
 
         try {
-          await Promise.allSettled([
-            requestApi({
-              endpoint: "therapist-end-call",
-              method: "POST",
-              data: payload,
-              isFormData: false,
-            }),
-            requestApi({
-              endpoint: "therapist-refresh-token",
-              method: "POST",
-              data: payload,
-              isFormData: false,
-            }),
-          ]);
+          // await Promise.allSettled([
+          //   requestApi({
+          //     endpoint: "therapist-end-call",
+          //     method: "POST",
+          //     data: payload,
+          //     isFormData: false,
+          //   }),
+          //   requestApi({
+          //     endpoint: "therapist-refresh-token",
+          //     method: "POST",
+          //     data: payload,
+          //     isFormData: false,
+          //   }),
+          // ]);
 
-          await requestApi({
-            endpoint: "session-end",
-            method: "POST",
-            data: payload,
-            isFormData: false,
-          });
+          // await requestApi({
+          //   endpoint: "session-end",
+          //   method: "POST",
+          //   data: payload,
+          //   isFormData: false,
+          // });
         } catch (endApiErr) {
           console.error("Error calling end-session APIs on leave:", endApiErr);
         }
@@ -1656,7 +1655,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           setJoinedCallData((prev: any) => prev || parsed);
           return parsed;
         }
-      } catch (e) {}
+      } catch (e) { }
       return null;
     };
 
@@ -1685,9 +1684,9 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       const maxDurationSec =
         Number(
           currentCallData?.patient?.ai_chat_duration ||
-            currentCallData?.ai_chat_duration ||
-            currentCallData?.duration ||
-            1800
+          currentCallData?.ai_chat_duration ||
+          currentCallData?.duration ||
+          1800
         ) || 1800;
 
       const warningThresholdSec = Math.max(0, maxDurationSec - 300);
@@ -1714,7 +1713,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         ) {
           try {
             mediaRecorderRef.current.stop();
-          } catch (e) {}
+          } catch (e) { }
         }
         handleEndCall();
       }
@@ -1926,9 +1925,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       <div className="ps-session-page-grid">
         <div
           ref={videoPanelRef}
-          className={`ps-session-video-panel${
-            isVideoZoomed ? " is-fullscreen" : ""
-          }`}
+          className={`ps-session-video-panel${isVideoZoomed ? " is-fullscreen" : ""
+            }`}
         >
           {/* Main Video Viewport */}
           <div className="ps-session-video-viewport">
@@ -1954,10 +1952,10 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                 }}
               >
                 {typeof patientImgUrl === "string" &&
-                patientImgUrl
-                  .replace(/\\\//g, "/")
-                  .trim()
-                  .startsWith("https://onyba.tgastaging.com/") ? (
+                  patientImgUrl
+                    .replace(/\\\//g, "/")
+                    .trim()
+                    .startsWith("https://onyba.tgastaging.com/") ? (
                   <img
                     src={patientImgUrl.replace(/\\\//g, "/").trim()}
                     alt={
@@ -2781,16 +2779,15 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
                   const displayText =
                     effectiveFileUrl &&
-                    msgText.trim() === effectiveFileUrl.trim()
+                      msgText.trim() === effectiveFileUrl.trim()
                       ? ""
                       : msgText;
 
                   return (
                     <div
                       key={msg.id || index}
-                      className={`ps-session-chat-msg-bubble-line ${
-                        isDoctorMsg ? "ps-session-msg-row-user" : ""
-                      }`}
+                      className={`ps-session-chat-msg-bubble-line ${isDoctorMsg ? "ps-session-msg-row-user" : ""
+                        }`}
                     >
                       <div className="ps-session-chat-sender-avatar">
                         <img
@@ -2798,7 +2795,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                             isDoctorMsg
                               ? therapistImgUrl || doctorProfileImgUrl
                               : patientImgUrl ||
-                                "/images/header-user-right-profile.svg"
+                              "/images/header-user-right-profile.svg"
                           }
                           alt="Avatar"
                           style={{
@@ -2816,9 +2813,9 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                           style={
                             isImg && !displayText
                               ? {
-                                  padding: "4px",
-                                  backgroundColor: "transparent",
-                                }
+                                padding: "4px",
+                                backgroundColor: "transparent",
+                              }
                               : undefined
                           }
                         >
@@ -2915,8 +2912,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                           {displayText
                             ? displayText
                             : !effectiveFileUrl
-                            ? msgText
-                            : null}
+                              ? msgText
+                              : null}
                         </div>
                         <span
                           className="ps-session-chat-time-text"
@@ -2994,9 +2991,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
             <div className="ps-session-tabs-row">
               <div
-                className={`ps-session-tab ${
-                  docTab === "therapist" ? "ps-session-active-tab" : ""
-                }`}
+                className={`ps-session-tab ${docTab === "therapist" ? "ps-session-active-tab" : ""
+                  }`}
                 style={{ cursor: "pointer" }}
                 onClick={() => setDocTab("therapist")}
               >
@@ -3006,9 +3002,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                 </span>
               </div>
               <div
-                className={`ps-session-tab ${
-                  docTab === "patient" ? "ps-session-active-tab" : ""
-                }`}
+                className={`ps-session-tab ${docTab === "patient" ? "ps-session-active-tab" : ""
+                  }`}
                 style={{ cursor: "pointer" }}
                 onClick={() => setDocTab("patient")}
               >
@@ -3031,7 +3026,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                 Loading documents...
               </div>
             ) : (docTab === "therapist" ? therapistDocuments : patientDocuments)
-                .length === 0 ? (
+              .length === 0 ? (
               <div
                 style={{
                   textAlign: "center",
@@ -3174,9 +3169,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                       </span>
                     </div>
                     <svg
-                      className={`ps-session-status-icon-right ${
-                        micActive ? "ps-session-mic-on" : "ps-session-mic-off"
-                      }`}
+                      className={`ps-session-status-icon-right ${micActive ? "ps-session-mic-on" : "ps-session-mic-off"
+                        }`}
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
@@ -3226,11 +3220,10 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                         </span>
                       </div>
                       <svg
-                        className={`ps-session-status-icon-right ${
-                          isPatientMicOn
+                        className={`ps-session-status-icon-right ${isPatientMicOn
                             ? "ps-session-mic-on"
                             : "ps-session-mic-off"
-                        }`}
+                          }`}
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -3272,11 +3265,10 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                         <span>Participant ({user.uid})</span>
                       </div>
                       <svg
-                        className={`ps-session-status-icon-right ${
-                          user.hasAudio
+                        className={`ps-session-status-icon-right ${user.hasAudio
                             ? "ps-session-mic-on"
                             : "ps-session-mic-off"
-                        }`}
+                          }`}
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
