@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from 'react';
 import CompleteSession from './CompleteSession';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { requestApi } from '@/src/utils/api';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -36,6 +36,7 @@ const EndSession: React.FC<EndSessionProps> = ({
   onDoLater,
 }) => {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const effectiveSessionId =
@@ -113,84 +114,90 @@ const EndSession: React.FC<EndSessionProps> = ({
           therapy_session_id: String(effectiveSessionId),
         };
 
-        // 1. First upload voice recording and transcript via store-session-recording API
-        let blobToUpload = audioBlob;
-        let transcriptToUpload = transcript || "";
+        const alreadyEndedByCall =
+          typeof window !== "undefined" &&
+          Boolean((window as any).__onybaCallAlreadyEnded);
 
-        const recordingResolver =
-          getRecordingData ||
-          (typeof window !== "undefined"
-            ? (window as any).__onybaGetRecordingData
-            : undefined);
+        if (!alreadyEndedByCall) {
+          // 1. First upload voice recording and transcript via store-session-recording API
+          let blobToUpload = audioBlob;
+          let transcriptToUpload = transcript || "";
 
-        if (recordingResolver) {
-          try {
-            const data = await recordingResolver();
-            if (data.blob) blobToUpload = data.blob;
-            if (data.transcript) transcriptToUpload = data.transcript;
-          } catch (e) {
-            console.error("Error getting recording data:", e);
+          const recordingResolver =
+            getRecordingData ||
+            (typeof window !== "undefined"
+              ? (window as any).__onybaGetRecordingData
+              : undefined);
+
+          if (recordingResolver) {
+            try {
+              const data = await recordingResolver();
+              if (data.blob) blobToUpload = data.blob;
+              if (data.transcript) transcriptToUpload = data.transcript;
+            } catch (e) {
+              console.error("Error getting recording data:", e);
+            }
           }
-        }
 
-        if (blobToUpload && blobToUpload.size > 0) {
-          try {
-            const uploadRes = await executeRecordingUpload(
-              blobToUpload,
-              transcriptToUpload
+          if (blobToUpload && blobToUpload.size > 0) {
+            try {
+              const uploadRes = await executeRecordingUpload(
+                blobToUpload,
+                transcriptToUpload
+              );
+              console.log("store-session-recording API response:", uploadRes);
+            } catch (uploadErr: any) {
+              console.error("❌ [EndSession] Upload failed:", {
+                status: uploadErr?.response?.status,
+                data: uploadErr?.response?.data,
+                message: uploadErr?.message,
+              });
+            }
+          } else {
+            console.error(
+              "Skipping recording upload: audio blob is empty (0 bytes)."
             );
-            console.log("store-session-recording API response:", uploadRes);
-          } catch (uploadErr: any) {
-            console.error("❌ [EndSession] Upload failed:", {
-              status: uploadErr?.response?.status,
-              data: uploadErr?.response?.data,
-              message: uploadErr?.message,
-            });
+            toast.error("Recording audio was empty (0 bytes), skipping upload.");
           }
-        } else {
-          console.error(
-            "Skipping recording upload: audio blob is empty (0 bytes)."
-          );
-          toast.error("Recording audio was empty (0 bytes), skipping upload.");
-        }
 
-        // 2. Update Firebase call status to "ended"
-        try {
-          const callDocRef = doc(
-            db,
-            "video_session_calls",
-            String(effectiveSessionId)
-          );
-          await setDoc(
-            callDocRef,
-            {
-              status: "ended",
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          );
-        } catch (firebaseErr) {
-          console.error("Firebase update ended error:", firebaseErr);
-        }
+          // 2. Update Firebase call status to "ended"
+          try {
+            const callDocRef = doc(
+              db,
+              "video_session_calls",
+              String(effectiveSessionId)
+            );
+            await setDoc(
+              callDocRef,
+              {
+                status: "ended",
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          } catch (firebaseErr) {
+            console.error("Firebase update ended error:", firebaseErr);
+          }
 
-        // 3. Call therapist-end-call & therapist-refresh-token
-        try {
-          await Promise.allSettled([
-            requestApi({
-              endpoint: "therapist-end-call",
-              method: "POST",
-              data: payload,
-              isFormData: false,
-            }),
-            requestApi({
-              endpoint: "therapist-refresh-token",
-              method: "POST",
-              data: payload,
-              isFormData: false,
-            }),
-          ]);
-        } catch (callEndErr) {
-          console.error("Error calling therapist-end-call API:", callEndErr);
+          // 3. Call therapist-end-call & therapist-refresh-token
+          try {
+            await Promise.allSettled([
+              requestApi({
+                endpoint: "therapist-end-call",
+                method: "POST",
+                data: payload,
+                isFormData: false,
+              }),
+              requestApi({
+                endpoint: "therapist-refresh-token",
+                method: "POST",
+                data: payload,
+                isFormData: false,
+              }),
+            ]);
+          } catch (callEndErr) {
+            console.error("Error calling therapist-end-call API:", callEndErr);
+          }
         }
 
         // 4. Call session-end API
@@ -201,6 +208,36 @@ const EndSession: React.FC<EndSessionProps> = ({
           isFormData: false,
         });
         console.log("session-end API response:", res);
+
+        if (alreadyEndedByCall) {
+          try {
+            sessionStorage.removeItem("start_session_data");
+            localStorage.removeItem(`call_joined_${effectiveSessionId}`);
+            window.dispatchEvent(
+              new CustomEvent("callJoinedUpdated", { detail: null })
+            );
+          } catch (e) {}
+
+          // Close Bootstrap modal & backdrop cleanly before navigating (Header stays mounted)
+          if (typeof document !== "undefined") {
+            const modalEl = document.getElementById(modalId);
+            if (modalEl) {
+              const bsModal = (window as any)?.bootstrap?.Modal?.getInstance?.(modalEl);
+              if (bsModal?.hide) {
+                bsModal.hide();
+              }
+              modalEl.classList.remove("show");
+              modalEl.style.display = "none";
+              modalEl.setAttribute("aria-hidden", "true");
+            }
+            document.body.classList.remove("modal-open");
+            document.body.style.removeProperty("overflow");
+            document.body.style.removeProperty("padding-right");
+            document.querySelectorAll(".modal-backdrop").forEach((el) => el.remove());
+          }
+          router.push("/dashboard");
+          return;
+        }
       } catch (err) {
         console.error("Error calling session-end API:", err);
       } finally {

@@ -22,33 +22,72 @@ self.addEventListener("activate", (event) => {
 });
 
 messaging.onBackgroundMessage((payload) => {
-    console.log("Background Message received:", payload);
-
-    // FCM automatically displays notifications when payload.notification is present.
-    // Only manually showNotification for data-only messages to avoid duplicates.
+    // Agar payload.notification bheja gaya hai toh FCM khud show karega
     if (payload.notification) return;
 
     const notificationTitle = payload.data?.title || "Onyba Notification";
     const notificationOptions = {
         body: payload.data?.body || "",
         icon: payload.data?.icon || "/images/onybalogo.png",
+        tag: payload.data?.chatId || "general-notification", // Same chat ke messages stack honge
         data: payload.data || {},
     };
 
     return self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
+function resolveSwNotificationUrl(data = {}) {
+    if (data.url || data.action_url) return data.url || data.action_url;
+    const type = String(data.type || data.code || "").toLowerCase().trim();
+    const sessionId = data.therapy_session_id;
+    const patientId = data.patient_id;
+
+    if ((type === "patient_waiting" || type === "session_starting_soon" || type === "t-20" || type === "t-21") && sessionId) {
+        return `/video-confrenece?therapy_session_id=${sessionId}`;
+    }
+    if (type === "profile_approved" || type === "t-03") return "/dashboard";
+    if (type === "profile_submitted" || type === "profile_rejected" || type === "t-02" || type === "t-04") return "/profile";
+    if (type.startsWith("certification") || type === "availability_updated" || type === "t-05" || type === "t-06") return "/personal-profile";
+    if (
+        type === "billing" ||
+        type === "paid_invoice" ||
+        type === "invoice_paid" ||
+        type === "invoice_overdue" ||
+        type === "payment_received" ||
+        type === "refund_issued" ||
+        type === "monthly_invoice_reminder" ||
+        type === "invoice_submitted" ||
+        type === "payout_released" ||
+        type === "payout_failed" ||
+        type === "bonus_awarded"
+    ) {
+        return "/earning";
+    }
+    if (type === "client_patient_assigned" || type === "t-36") return "/clinic-patients";
+    if (sessionId) return `/final-back-to-agenda?session_id=${sessionId}`;
+    if (patientId) return `/patient-profile?id=${patientId}`;
+    if (type === "slot_reserved" || type === "reservation_cancelled" || type === "appointment_cancelled" || type === "daily_agenda") {
+        return "/agenda";
+    }
+    return "/";
+}
+
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
-    const targetUrl = event.notification?.data?.url || "/";
+    const targetUrl = resolveSwNotificationUrl(event.notification?.data || {});
 
     event.waitUntil(
         clients
             .matchAll({ type: "window", includeUncontrolled: true })
-            .then((clientList) => {
+            .then(async (clientList) => {
                 for (const client of clientList) {
                     if ("focus" in client) {
-                        return client.focus();
+                        await client.focus();
+                        // FIX: Agar app pehle se khula hai toh specific chat URL par le jao
+                        if ("navigate" in client && targetUrl !== "/") {
+                            return client.navigate(targetUrl);
+                        }
+                        return client;
                     }
                 }
                 if (clients.openWindow) {

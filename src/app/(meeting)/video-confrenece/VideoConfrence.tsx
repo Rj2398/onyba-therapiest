@@ -325,6 +325,28 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     ""
   ).trim();
   const [callStatus, setCallStatus] = useState<"ongoing" | "ended">("ongoing");
+  const [isEndingVideoCall, setIsEndingVideoCall] = useState(false);
+  const [showCloseSessionModal, setShowCloseSessionModal] = useState(false);
+  const [isCallEndedView, setIsCallEndedView] = useState(false);
+  const [isClosingSessionYes, setIsClosingSessionYes] = useState(false);
+  const rightSidebarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (rightSidebarRef.current) {
+      (rightSidebarRef.current as any).inert = isCallEndedView;
+    }
+  }, [isCallEndedView]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      (window as any).__onybaCallAlreadyEnded = false;
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        delete (window as any).__onybaCallAlreadyEnded;
+      }
+    };
+  }, []);
 
   const sessionRef = useRef<DocumentReference | null>(null);
   const hasTriggeredEndRef = useRef(false);
@@ -1649,6 +1671,200 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     localCameraTrack,
   ]);
 
+  // Step-by-step End Call flow: recording upload -> therapist-end-call & refresh-token -> show Close Session modal
+  const handleVideoEndCallClick = useCallback(async () => {
+    if (isEndingVideoCall || isCallEndedView) return;
+
+    const sessionId =
+      activeSessionId ||
+      rawSessionId ||
+      therapySessionId ||
+      videoCallSession.therapy_session_id ||
+      searchParams.get("therapy_session_id") ||
+      searchParams.get("session_id") ||
+      searchParams.get("id") ||
+      "";
+
+    setIsEndingVideoCall(true);
+    try {
+      // 1. Stop recording and upload via /api/store-session-recording
+      try {
+        const { blob: recordedBlob, transcript: recordedTranscript } =
+          await getRecordingData();
+        const transcriptToUpload =
+          recordedTranscript ||
+          transcriptTextRef.current ||
+          finalTranscriptRef.current ||
+          "Session audio recording transcript.";
+
+        if (sessionId && recordedBlob && recordedBlob.size > 0) {
+          const uploadRes = await executeRecordingUpload(
+            recordedBlob,
+            transcriptToUpload
+          );
+          console.log("End Call -> store-session-recording response:", uploadRes);
+        } else {
+          console.warn("End Call -> skipping empty recording upload", {
+            sessionId,
+            size: recordedBlob?.size || 0,
+          });
+        }
+      } catch (uploadErr) {
+        console.error("End Call -> recording upload error:", uploadErr);
+      }
+
+      // 2. Call therapist-end-call & therapist-refresh-token
+      if (sessionId) {
+        const payload = { therapy_session_id: String(sessionId) };
+        const [endCallResult, refreshResult] = await Promise.allSettled([
+          requestApi({
+            endpoint: "therapist-end-call",
+            method: "POST",
+            data: payload,
+            isFormData: false,
+          }),
+          requestApi({
+            endpoint: "therapist-refresh-token",
+            method: "POST",
+            data: payload,
+            isFormData: false,
+          }),
+        ]);
+
+        console.log("End Call -> therapist-end-call result:", endCallResult);
+        console.log("End Call -> therapist-refresh-token result:", refreshResult);
+
+        try {
+          const callDocRef = doc(db, "video_session_calls", String(sessionId));
+          await setDoc(
+            callDocRef,
+            { status: "ended", updatedAt: serverTimestamp() },
+            { merge: true }
+          );
+        } catch (firebaseErr) {
+          console.error("End Call -> Firebase status update error:", firebaseErr);
+        }
+      }
+
+      // Stop local Agora mic/camera tracks
+      try {
+        if (localMicrophoneTrack) {
+          localMicrophoneTrack.stop();
+          localMicrophoneTrack.close();
+        }
+        if (localCameraTrack) {
+          localCameraTrack.stop();
+          localCameraTrack.close();
+        }
+      } catch (trackError) {
+        console.warn("Error stopping local Agora tracks:", trackError);
+      }
+
+      // Mark call ended and enable Header's End Session button
+      setCallStatus("ended");
+      if (typeof window !== "undefined") {
+        (window as any).__onybaCallAlreadyEnded = true;
+        window.dispatchEvent(
+          new CustomEvent("therapistEndCallCompleted", {
+            detail: { ended: true },
+          })
+        );
+      }
+
+      // Exit browser fullscreen if active so Close Session modal is always visible
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        await document.exitFullscreen().catch(() => {});
+        setIsVideoZoomed(false);
+      }
+
+      // 3. Open "Are you sure you want to close the session?" modal
+      setShowCloseSessionModal(true);
+    } catch (err: any) {
+      console.error("Error in End Call sequence:", err);
+      toast.error(err?.message || "Could not end call. Please try again.");
+    } finally {
+      setIsEndingVideoCall(false);
+    }
+  }, [
+    isEndingVideoCall,
+    isCallEndedView,
+    activeSessionId,
+    rawSessionId,
+    therapySessionId,
+    videoCallSession,
+    searchParams,
+    getRecordingData,
+    executeRecordingUpload,
+    localMicrophoneTrack,
+    localCameraTrack,
+  ]);
+
+  const handleCloseSessionYes = useCallback(async () => {
+    if (isClosingSessionYes) return;
+    const sessionId =
+      activeSessionId ||
+      rawSessionId ||
+      therapySessionId ||
+      videoCallSession.therapy_session_id ||
+      searchParams.get("therapy_session_id") ||
+      searchParams.get("session_id") ||
+      searchParams.get("id") ||
+      "";
+
+    setIsClosingSessionYes(true);
+    try {
+      if (sessionId) {
+        await requestApi({
+          endpoint: "session-end",
+          method: "POST",
+          data: { therapy_session_id: String(sessionId) },
+          isFormData: false,
+        });
+      }
+    } catch (err) {
+      console.error("Error calling session-end API:", err);
+    } finally {
+      try {
+        sessionStorage.removeItem("start_session_data");
+        if (sessionId) {
+          localStorage.removeItem(`call_joined_${sessionId}`);
+        }
+        window.dispatchEvent(
+          new CustomEvent("callJoinedUpdated", { detail: null })
+        );
+      } catch (e) {}
+
+      hasTriggeredEndRef.current = true;
+      setIsCallEnded(true);
+      setShowCloseSessionModal(false);
+      setIsClosingSessionYes(false);
+      if (onEndCall) {
+        onEndCall();
+      } else {
+        router.push("/dashboard");
+      }
+    }
+  }, [
+    isClosingSessionYes,
+    activeSessionId,
+    rawSessionId,
+    therapySessionId,
+    videoCallSession,
+    searchParams,
+    onEndCall,
+    router,
+  ]);
+
+  const handleCloseSessionNo = useCallback(() => {
+    setShowCloseSessionModal(false);
+    setIsCallEndedView(true);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("sessionFormLocked", { detail: { locked: true } })
+      );
+    }
+  }, []);
+
   // LocalStorage time monitor: 5 min warning toast & auto handleEndCall()
   const warningShownRef = useRef<boolean>(false);
   const endCallTriggeredRef = useRef<boolean>(false);
@@ -1942,7 +2158,55 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         >
           {/* Main Video Viewport */}
           <div className="ps-session-video-viewport">
-            {primaryRemoteUser ? (
+            {isCallEndedView ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "14px",
+                  height: "100%",
+                  width: "100%",
+                  color: "#ffffff",
+                  textAlign: "center",
+                  padding: "24px",
+                }}
+              >
+                <div
+                  style={{
+                    width: "76px",
+                    height: "76px",
+                    borderRadius: "50%",
+                    backgroundColor: "rgba(255, 77, 79, 0.18)",
+                    border: "2px solid rgba(255, 77, 79, 0.55)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <img
+                    src="/images/call-cut.svg"
+                    alt="Call Ended"
+                    style={{ width: "36px", height: "36px" }}
+                  />
+                </div>
+                <h4 style={{ margin: 0, fontSize: "22px", fontWeight: 600 }}>
+                  Call Ended
+                </h4>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "14px",
+                    color: "rgba(255, 255, 255, 0.78)",
+                    maxWidth: "320px",
+                  }}
+                >
+                  The video call has ended. Click &ldquo;End Session&rdquo; in
+                  the header to close this session.
+                </p>
+              </div>
+            ) : primaryRemoteUser ? (
               <RemoteUser
                 user={primaryRemoteUser}
                 playAudio={true}
@@ -2298,6 +2562,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           </div>
 
           {/* Action Control Dock */}
+          {!isCallEndedView && (
           <div className="ps-session-video-controls-dock">
             <button className="ps-session-dock-btn" onClick={toggleMic}>
               <div
@@ -2394,20 +2659,40 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             </button>
 
             <button
+              type="button"
               className="ps-session-dock-btn ps-session-dock-btn-end"
-              data-bs-toggle="modal"
-              data-bs-target="#videoEndSessionModal"
+              onClick={handleVideoEndCallClick}
+              disabled={isEndingVideoCall}
+              style={
+                isEndingVideoCall
+                  ? { opacity: 0.6, cursor: "not-allowed" }
+                  : undefined
+              }
             >
               <div className="ps-session-dock-icon-circle">
                 <img src="/images/endCallicon.png" alt="endCallicon" />
               </div>
-              End Call
+              {isEndingVideoCall ? "Ending..." : "End Call"}
             </button>
           </div>
+          )}
         </div>
 
         {/* Sidebar Cards */}
-        <div className="ps-session-right-sidebar">
+        <div
+          ref={rightSidebarRef}
+          className="ps-session-right-sidebar"
+          aria-disabled={isCallEndedView}
+          style={
+            isCallEndedView
+              ? {
+                  pointerEvents: "none",
+                  opacity: 0.5,
+                  userSelect: "none",
+                }
+              : undefined
+          }
+        >
           {/* Notes Card */}
           <div className="ps-session-module-card">
             <div className="ps-session-card-head">
@@ -3316,6 +3601,76 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         getRecordingData={getRecordingData}
         onConfirmEnd={handleEndCall}
       />
+
+      {/* Close Session Confirmation Modal (after End Call APIs succeed) */}
+      {showCloseSessionModal && (
+        <div
+          className="modal fade show"
+          id="closeSessionConfirmModal"
+          tabIndex={-1}
+          style={{
+            display: "block",
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100vw",
+            height: "100vh",
+            backgroundColor: "rgba(0, 0, 0, 0.65)",
+            zIndex: 999999,
+          }}
+          aria-modal="true"
+          role="dialog"
+        >
+          <div className="modal-dialog modal-dialog-centered onyba-end-dialog">
+            <div className="modal-content onyba-end-content">
+              <button
+                type="button"
+                className="onyba-end-close-cross"
+                onClick={handleCloseSessionNo}
+                disabled={isClosingSessionYes}
+                aria-label="Close"
+              >
+                <img src="/images/close-btn-popup.svg" alt="&times;" />
+              </button>
+
+              <div className="modal-body onyba-end-body">
+                <div className="onyba-end-icon-circle">
+                  <img src="/images/call-cut.svg" alt="Close Session" />
+                </div>
+
+                <h5 className="onyba-end-title">
+                  Are you sure you want to close the session?
+                </h5>
+
+                <p className="onyba-end-desc">
+                  Your call recording has been saved and the call has ended.
+                  <br />
+                  Do you want to end this session and return to the dashboard?
+                </p>
+
+                <div className="onyba-end-actions">
+                  <button
+                    type="button"
+                    className="onyba-end-btn-cancel"
+                    onClick={handleCloseSessionNo}
+                    disabled={isClosingSessionYes}
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    className="onyba-end-btn-confirm"
+                    onClick={handleCloseSessionYes}
+                    disabled={isClosingSessionYes}
+                  >
+                    {isClosingSessionYes ? "Closing..." : "Yes"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Leave Session Confirmation Modal */}
       {showLeavePopup && (

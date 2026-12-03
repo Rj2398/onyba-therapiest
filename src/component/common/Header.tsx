@@ -33,6 +33,31 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
 
     const [joinedCallData, setJoinedCallData] = useState<any>(null);
     const [sessionDurationText, setSessionDurationText] = useState<string>("00:00:00");
+    const [isTherapistCallEnded, setIsTherapistCallEnded] = useState<boolean>(false);
+    const [isSessionFormLocked, setIsSessionFormLocked] = useState<boolean>(false);
+
+    const isVideoConferencePage = pathname?.includes("/video-confrenece");
+
+    useEffect(() => {
+        setIsTherapistCallEnded(false);
+        setIsSessionFormLocked(false);
+    }, [pathname, sessionId]);
+
+    useEffect(() => {
+        const handleTherapistCallEnded = (e: any) => {
+            setIsTherapistCallEnded(Boolean(e?.detail?.ended ?? true));
+        };
+        const handleSessionFormLocked = (e: any) => {
+            setIsSessionFormLocked(Boolean(e?.detail?.locked ?? true));
+        };
+
+        window.addEventListener("therapistEndCallCompleted", handleTherapistCallEnded);
+        window.addEventListener("sessionFormLocked", handleSessionFormLocked);
+        return () => {
+            window.removeEventListener("therapistEndCallCompleted", handleTherapistCallEnded);
+            window.removeEventListener("sessionFormLocked", handleSessionFormLocked);
+        };
+    }, []);
 
     // Listen for callJoinedUpdated event or read from localStorage
     useEffect(() => {
@@ -321,7 +346,14 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
                             <button
                                 type="button"
                                 className="action-btn-base action-btn-filled"
+                                disabled={isSessionFormLocked}
+                                style={
+                                    isSessionFormLocked
+                                        ? { opacity: 0.5, cursor: "not-allowed", pointerEvents: "none" }
+                                        : undefined
+                                }
                                 onClick={() => {
+                                    if (isSessionFormLocked) return;
                                     const params = new URLSearchParams(searchParams?.toString() || "");
                                     params.set("is_rejoin", "true");
                                     window.open(`/final-back-to-agenda?${params.toString()}`, "_blank");
@@ -329,7 +361,23 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
                             >
                                 View Filled Form
                             </button>
-                            <button className="action-btn-base action-btn-outline" data-bs-toggle="modal" data-bs-target="#endSessionModal">
+                            <button
+                                type="button"
+                                className="action-btn-base action-btn-outline"
+                                data-bs-toggle={isVideoConferencePage && !isTherapistCallEnded ? undefined : "modal"}
+                                data-bs-target={isVideoConferencePage && !isTherapistCallEnded ? undefined : "#endSessionModal"}
+                                disabled={isVideoConferencePage && !isTherapistCallEnded}
+                                style={
+                                    isVideoConferencePage && !isTherapistCallEnded
+                                        ? { opacity: 0.5, cursor: "not-allowed" }
+                                        : undefined
+                                }
+                                title={
+                                    isVideoConferencePage && !isTherapistCallEnded
+                                        ? "Please click End Call first before ending the session"
+                                        : "End Session"
+                                }
+                            >
                                 <span className="action-btn-icon">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                         <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>

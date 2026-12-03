@@ -11,6 +11,7 @@ export interface TherapistNotification {
   therapist_id: number;
   therapy_session_id: number | null;
   type: string;
+  code?: string;
   title: string;
   message: string;
   is_read: number | boolean;
@@ -19,6 +20,8 @@ export interface TherapistNotification {
   category?: string;
   time?: string;
   isRead?: boolean;
+  url?: string;
+  action_url?: string;
 }
 
 export const isNotificationUnread = (notification: TherapistNotification): boolean => {
@@ -71,15 +74,71 @@ export const formatNotificationType = (type?: string): string => {
   const normalized = type.toLowerCase().trim();
 
   const mapping: Record<string, string> = {
+    // Account & Profile (T-01 .. T-07)
+    profile_submitted: "Account & Profile",
+    profile_approved: "Account & Profile",
+    profile_rejected: "Account & Profile",
+    certification_verified: "Account & Profile",
+    certification_declined: "Account & Profile",
+    certification_review: "Account & Profile",
+    availability_updated: "Account & Profile",
+    services_updated: "Account & Profile",
+
+    // Appointments (T-08 .. T-24)
     paid_session_booked: "Appointments",
     pre_session_incomplete: "Appointments",
+    pre_session_updated: "Appointments",
     session_booked: "Appointments",
     appointment_scheduled: "Appointments",
-    billing: "Billing",
-    paid_invoice: "Billing",
-    invoice_paid: "Billing",
-    overdue: "Overdue",
-    invoice_overdue: "Overdue",
+    slot_reserved: "Appointments",
+    reservation_confirmed: "Appointments",
+    reservation_cancelled: "Appointments",
+    reservation_payment_failed: "Appointments",
+    appointment_added: "Appointments",
+    appointment_rescheduled: "Appointments",
+    appointment_cancelled: "Appointments",
+    daily_agenda: "Appointments",
+    session_reminder: "Appointments",
+    session_starting_soon: "Appointments",
+    patient_waiting: "Appointments",
+    document_uploaded: "Appointments",
+    agenda_comment: "Appointments",
+
+    // Sessions & Notes (T-25 .. T-33)
+    ai_summary_ready: "Sessions & Notes",
+    ai_summary_failed: "Sessions & Notes",
+    notes_due: "Sessions & Notes",
+    notes_overdue: "Sessions & Notes",
+    overdue: "Sessions & Notes",
+    parental_consent_required: "Sessions & Notes",
+    consent_received: "Sessions & Notes",
+    consent_pending: "Sessions & Notes",
+    patient_feedback: "Sessions & Notes",
+    task_completed: "Sessions & Notes",
+
+    // Patients & Clients (T-34 .. T-38)
+    patient_assigned: "Patients & Clients",
+    patient_reassigned: "Patients & Clients",
+    client_patient_assigned: "Patients & Clients",
+    patient_converted: "Patients & Clients",
+    outstanding_balance: "Patients & Clients",
+
+    // Payments & Earnings (T-39 .. T-48)
+    billing: "Payments & Earnings",
+    paid_invoice: "Payments & Earnings",
+    invoice_paid: "Payments & Earnings",
+    invoice_overdue: "Payments & Earnings",
+    payment_received: "Payments & Earnings",
+    payment_partial: "Payments & Earnings",
+    addon_payment_received: "Payments & Earnings",
+    payment_failed: "Payments & Earnings",
+    refund_issued: "Payments & Earnings",
+    monthly_invoice_reminder: "Payments & Earnings",
+    invoice_submitted: "Payments & Earnings",
+    payout_released: "Payments & Earnings",
+    payout_failed: "Payments & Earnings",
+    bonus_awarded: "Payments & Earnings",
+
     general: "General",
   };
 
@@ -93,6 +152,112 @@ export const formatNotificationType = (type?: string): string => {
     .filter(Boolean)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(" ");
+};
+
+export const resolveNotificationRoute = (notification: {
+  url?: string;
+  action_url?: string;
+  type?: string;
+  code?: string;
+  therapy_session_id?: string | number | null;
+  patient_id?: string | number | null;
+}): string | null => {
+  const directUrl = notification.url || notification.action_url;
+  if (directUrl) return directUrl;
+
+  const type = (notification.type || notification.code || "")
+    .toLowerCase()
+    .trim();
+  const sessionId = notification.therapy_session_id;
+  const patientId = notification.patient_id;
+
+  // Live video session triggers (T-20, T-21)
+  if (
+    (type === "patient_waiting" ||
+      type === "session_starting_soon" ||
+      type === "t-20" ||
+      type === "t-21") &&
+    sessionId
+  ) {
+    return `/video-confrenece?therapy_session_id=${sessionId}`;
+  }
+
+  // Account & Profile routes (T-02 .. T-06)
+  if (type === "profile_approved" || type === "t-03") return "/dashboard";
+  if (
+    type === "profile_submitted" ||
+    type === "profile_rejected" ||
+    type === "t-02" ||
+    type === "t-04"
+  ) {
+    return "/profile";
+  }
+  if (
+    type.startsWith("certification") ||
+    type === "availability_updated" ||
+    type === "t-05" ||
+    type === "t-06"
+  ) {
+    return "/personal-profile";
+  }
+
+  // Earnings & Payments routes (T-39, T-43 .. T-48)
+  if (
+    type === "billing" ||
+    type === "paid_invoice" ||
+    type === "invoice_paid" ||
+    type === "invoice_overdue" ||
+    type === "payment_received" ||
+    type === "refund_issued" ||
+    type === "monthly_invoice_reminder" ||
+    type === "invoice_submitted" ||
+    type === "payout_released" ||
+    type === "payout_failed" ||
+    type === "bonus_awarded" ||
+    type === "t-39" ||
+    type === "t-43" ||
+    type === "t-44" ||
+    type === "t-45" ||
+    type === "t-46" ||
+    type === "t-47" ||
+    type === "t-48"
+  ) {
+    return "/earning";
+  }
+
+  // Client / Patient routes (T-34 .. T-37)
+  if (type === "client_patient_assigned" || type === "t-36") {
+    return "/clinic-patients";
+  }
+  if (
+    type === "patient_reassigned" ||
+    type === "patient_converted" ||
+    type === "t-35" ||
+    type === "t-37"
+  ) {
+    return patientId ? `/patient-profile?id=${patientId}` : "/patient";
+  }
+
+  if (sessionId) {
+    return `/final-back-to-agenda?session_id=${sessionId}`;
+  }
+
+  if (patientId) {
+    return `/patient-profile?id=${patientId}`;
+  }
+
+  // Agenda fallback (T-09, T-11, T-16, T-17, T-18)
+  if (
+    type === "slot_reserved" ||
+    type === "reservation_cancelled" ||
+    type === "appointment_cancelled" ||
+    type === "daily_agenda" ||
+    type === "services_updated"
+  ) {
+    return "/agenda";
+  }
+
+  return null;
 };
 
 const NotificationDropdown: React.FC = () => {
@@ -301,14 +466,10 @@ const NotificationDropdown: React.FC = () => {
       handleMarkAsRead(notification.id);
     }
 
-    if (notification.therapy_session_id) {
+    const targetRoute = resolveNotificationRoute(notification);
+    if (targetRoute) {
       setIsOpen(false);
-      router.push(
-        `/final-back-to-agenda?session_id=${notification.therapy_session_id}`
-      );
-    } else if (notification.patient_id) {
-      setIsOpen(false);
-      router.push(`/patient-profile?id=${notification.patient_id}`);
+      router.push(targetRoute);
     }
   };
 

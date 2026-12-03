@@ -1,5 +1,4 @@
-// src/firebaseConfig.js
-import { initializeApp } from "firebase/app";
+import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAnalytics } from "firebase/analytics";
 import { getFirestore } from "firebase/firestore";
 import {
@@ -21,10 +20,9 @@ const firebaseConfig = {
     measurementId: "G-81VXF3Z626"
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
+// Safe initialization for Next.js SSR & Hot Reload
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Analytics & Firestore
 export const analytics = typeof window !== "undefined" ? getAnalytics(app) : null;
 export const db = getFirestore(app);
 
@@ -66,13 +64,21 @@ export const requestFcmToken = async (): Promise<string | null> => {
             "/firebase-messaging-sw.js",
             { updateViaCache: "none" }
         );
-        await registration.update().catch(() => {});
+        await registration.update().catch(() => { });
         await navigator.serviceWorker.ready;
 
         const messaging = await getFirebaseMessaging();
         if (!messaging) return null;
 
+        const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+        if (!vapidKey) {
+            console.warn(
+                "NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set; FCM web push token may fail."
+            );
+        }
+
         const token = await getToken(messaging, {
+            ...(vapidKey ? { vapidKey } : {}),
             serviceWorkerRegistration: registration,
         });
 
