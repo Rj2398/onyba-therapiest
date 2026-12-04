@@ -2034,11 +2034,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       setIsCallEnded(true);
       setShowCloseSessionModal(false);
       setIsClosingSessionYes(false);
-      if (onEndCall) {
-        onEndCall();
-      } else {
-        router.push("/dashboard");
-      }
+      router.replace("/dashboard");
     }
   }, [
     isClosingSessionYes,
@@ -2047,7 +2043,6 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     therapySessionId,
     videoCallSession,
     searchParams,
-    onEndCall,
     router,
   ]);
 
