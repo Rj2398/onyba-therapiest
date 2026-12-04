@@ -47,6 +47,16 @@ const EndSession: React.FC<EndSessionProps> = ({
     if (effectiveSessionId) {
       setIsSubmitting(true);
       try {
+        const backToCalendarEndHandler =
+          typeof window !== "undefined"
+            ? (window as any).__onybaBackToCalendarEndSession
+            : undefined;
+
+        if (backToCalendarEndHandler) {
+          await backToCalendarEndHandler();
+          return;
+        }
+
         const payload = {
           therapy_session_id: String(effectiveSessionId),
         };

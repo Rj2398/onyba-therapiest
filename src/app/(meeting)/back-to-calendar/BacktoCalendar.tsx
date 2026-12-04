@@ -390,7 +390,7 @@ const BacktoCalendarContent = () => {
       [blob],
       `session_recording_${rawSessionId}_${Date.now()}.webm`,
       {
-        type: blob.type || "audio/webm",
+        type: "audio/webm",
       }
     );
 
@@ -516,25 +516,24 @@ const BacktoCalendarContent = () => {
       };
 
       // 2. First call store-session-recording API with audio & transcript
-      try {
-        const fallbackBlob =
-          blobToUpload && blobToUpload.size > 0
-            ? blobToUpload
-            : new Blob([""], { type: "audio/webm" });
+      if (blobToUpload && blobToUpload.size > 0) {
+        try {
+          const finalTranscript =
+            completeText || "Session completed. Conversation auto-recorded.";
 
-        const finalTranscript =
-          completeText || "Session completed. Conversation auto-recorded.";
-
-        const uploadRes = await executeRecordingUpload(
-          fallbackBlob,
-          finalTranscript
-        );
-        console.log("store-session-recording API response:", uploadRes);
-      } catch (uploadErr) {
-        console.error(
-          "Error in executeRecordingUpload during auto-end:",
-          uploadErr
-        );
+          const uploadRes = await executeRecordingUpload(
+            blobToUpload,
+            finalTranscript
+          );
+          console.log("store-session-recording API response:", uploadRes);
+        } catch (uploadErr) {
+          console.error(
+            "Error in executeRecordingUpload during auto-end:",
+            uploadErr
+          );
+        }
+      } else {
+        console.warn("Skipping store-session-recording: no audio recorded (0 bytes).");
       }
 
       // 3. Update Firebase call status to "ended"
@@ -627,6 +626,19 @@ const BacktoCalendarContent = () => {
     },
     [rawSessionId, audioBlob, transcript]
   );
+
+  // Expose BacktoCalendar end-session handler so Header's EndSession modal also uploads recording first
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      (window as any).__onybaBackToCalendarEndSession = () =>
+        handleAutoEndSession(false);
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        delete (window as any).__onybaBackToCalendarEndSession;
+      }
+    };
+  }, [handleAutoEndSession]);
 
   // Session Slot End Time Monitor
   useEffect(() => {
