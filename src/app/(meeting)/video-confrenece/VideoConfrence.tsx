@@ -308,6 +308,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const audioStreamRef = useRef<MediaStream | null>(null);
+  const localMicStreamRef = useRef<MediaStream | null>(null);
   const transcriptTextRef = useRef<string>("");
   const finalTranscriptRef = useRef<string>("");
   const [transcriptText, setTranscriptText] = useState<string>(
@@ -316,6 +317,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const mixAudioContextRef = useRef<AudioContext | null>(null);
   const mixDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const localAudioSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const remoteAudioSourcesRef = useRef<Map<string, MediaStreamAudioSourceNode>>(
+    new Map()
+  );
+  const remoteAudioElementsRef = useRef<Map<string, HTMLAudioElement>>(
+    new Map()
+  );
   const connectedRemoteAudioIdsRef = useRef<Set<string>>(new Set());
 
   // Initialize Call Status in Firestore
@@ -430,10 +438,60 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
   const recognitionRef = useRef<any>(null);
 
+  const cleanupAudioMix = useCallback(() => {
+    try {
+      if (localAudioSourceRef.current) {
+        try {
+          localAudioSourceRef.current.disconnect();
+        } catch (e) {}
+        localAudioSourceRef.current = null;
+      }
+
+      remoteAudioSourcesRef.current.forEach((source) => {
+        try {
+          source.disconnect();
+        } catch (e) {}
+      });
+      remoteAudioSourcesRef.current.clear();
+
+      remoteAudioElementsRef.current.forEach((audioEl) => {
+        try {
+          audioEl.pause();
+          audioEl.srcObject = null;
+        } catch (e) {}
+      });
+      remoteAudioElementsRef.current.clear();
+      connectedRemoteAudioIdsRef.current.clear();
+
+      if (audioStreamRef.current) {
+        audioStreamRef.current.getTracks().forEach((track) => {
+          if (track.readyState !== "ended") track.stop();
+        });
+        audioStreamRef.current = null;
+      }
+
+      if (localMicStreamRef.current) {
+        localMicStreamRef.current.getTracks().forEach((track) => {
+          if (track.readyState !== "ended") track.stop();
+        });
+        localMicStreamRef.current = null;
+      }
+
+      const context = mixAudioContextRef.current;
+      mixAudioContextRef.current = null;
+      mixDestinationRef.current = null;
+      if (context && context.state !== "closed") {
+        void context.close().catch(() => {});
+      }
+    } catch (err) {
+      console.error("Audio mix cleanup failed:", err);
+    }
+  }, []);
+
   const connectRemoteUsersToMix = useCallback((users: typeof remoteUsers) => {
     const audioCtx = mixAudioContextRef.current;
     const destination = mixDestinationRef.current;
-    if (!audioCtx || !destination) return;
+    if (!audioCtx || !destination || audioCtx.state === "closed") return;
 
     if (audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
@@ -446,10 +504,30 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       if (!connectedRemoteAudioIdsRef.current.has(trackKey)) {
         try {
           const remoteStream = new MediaStream([track]);
+
+          // Force Chromium WebRTC audio decoder to pump frames into MediaStreamAudioSourceNode
+          const hiddenSink = new Audio();
+          hiddenSink.srcObject = remoteStream;
+          hiddenSink.muted = true;
+          hiddenSink.autoplay = true;
+          void hiddenSink.play().catch(() => {});
+          remoteAudioElementsRef.current.set(trackKey, hiddenSink);
+
           const remoteSource = audioCtx.createMediaStreamSource(remoteStream);
-          remoteSource.connect(destination);
+          const remoteGain = audioCtx.createGain();
+          remoteGain.gain.value = 1.5;
+          remoteSource.connect(remoteGain);
+          remoteGain.connect(destination);
+
+          remoteAudioSourcesRef.current.set(trackKey, remoteSource);
           connectedRemoteAudioIdsRef.current.add(trackKey);
-          console.log("🔊 Connected remote user audio to mix:", trackKey);
+          console.log("🔊 Connected remote user audio to mix:", {
+            trackKey,
+            muted: track.muted,
+            enabled: track.enabled,
+            readyState: track.readyState,
+            audioCtxState: audioCtx.state,
+          });
         } catch (err) {
           console.warn("Failed to connect remote audio track:", err);
         }
@@ -462,18 +540,25 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       try {
         if (
           typeof window === "undefined" ||
-          !navigator.mediaDevices?.getUserMedia
+          !navigator.mediaDevices?.getUserMedia ||
+          typeof MediaRecorder === "undefined"
         ) {
           return;
         }
         if (mediaRecorderRef.current?.state === "recording") return;
+
+        cleanupAudioMix();
 
         // 1. Local Mic access lo (fallback to Agora's mic track if getUserMedia fails)
         let localStream: MediaStream;
         let micSource = "getUserMedia";
         try {
           localStream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
           });
         } catch (micErr) {
           console.warn("getUserMedia failed, trying Agora mic track:", micErr);
@@ -488,7 +573,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           localStream.getTracks().forEach((track) => track.stop());
           return;
         }
-        audioStreamRef.current = localStream;
+        localMicStreamRef.current = localStream;
         console.log("🎙️ Recording mic stream ready:", {
           micSource,
           tracks: localStream.getAudioTracks().map((t) => ({
@@ -512,10 +597,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             const destination = audioCtx.createMediaStreamDestination();
             const localSource = audioCtx.createMediaStreamSource(localStream);
             localSource.connect(destination);
+            localAudioSourceRef.current = localSource;
 
             mixAudioContextRef.current = audioCtx;
             mixDestinationRef.current = destination;
             connectedRemoteAudioIdsRef.current.clear();
+            remoteAudioSourcesRef.current.clear();
 
             // Connect any remote users already in the call
             connectRemoteUsersToMix(remoteUsersRef.current);
@@ -528,9 +615,20 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           );
           recordStream = localStream;
         }
+        audioStreamRef.current = recordStream;
 
         // 3. Mixed stream ko MediaRecorder mein pass karo
-        const mediaRecorder = new MediaRecorder(recordStream);
+        const supportedMimeTypes = [
+          "audio/webm;codecs=opus",
+          "audio/webm",
+          "audio/mp4",
+        ];
+        const selectedMimeType = supportedMimeTypes.find((mimeType) =>
+          MediaRecorder.isTypeSupported(mimeType)
+        );
+        const mediaRecorder = selectedMimeType
+          ? new MediaRecorder(recordStream, { mimeType: selectedMimeType })
+          : new MediaRecorder(recordStream);
         mediaRecorderRef.current = mediaRecorder;
         audioChunksRef.current = [];
         console.log("🔴 MediaRecorder initialized:", {
@@ -564,7 +662,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             "type:",
             finalBlob.type
           );
-          localStream.getTracks().forEach((track) => track.stop());
+          cleanupAudioMix();
         };
 
         mediaRecorder.start(1000); // Har 1 sec me chunk capture karega
@@ -600,15 +698,26 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         }
       } catch (err) {
         console.error("Mic / Audio Mix Error:", err);
+        cleanupAudioMix();
       }
     },
-    [connectRemoteUsersToMix]
+    [cleanupAudioMix, connectRemoteUsersToMix]
   );
 
   // Connect remote users' audio tracks dynamically whenever they join or publish audio
   useEffect(() => {
     connectRemoteUsersToMix(remoteUsers);
   }, [remoteUsers, connectRemoteUsersToMix]);
+
+  // Poll remoteUsers every 500ms while recording so late Agora audioTracks are never missed
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (mediaRecorderRef.current?.state === "recording") {
+        connectRemoteUsersToMix(remoteUsersRef.current);
+      }
+    }, 500);
+    return () => window.clearInterval(intervalId);
+  }, [connectRemoteUsersToMix]);
 
   // Ensure suspended AudioContext resumes on first user interaction
   useEffect(() => {
@@ -700,8 +809,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           resolve(blob);
         };
 
-        recorder.onstop = finish;
-        setTimeout(finish, 1500);
+        recorder.addEventListener("stop", finish, { once: true });
+        setTimeout(finish, 3000);
 
         try {
           recorder.stop();
