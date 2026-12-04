@@ -262,6 +262,10 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   }, [cameraError]);
 
   const remoteUsers = useRemoteUsers();
+  const remoteUsersRef = useRef(remoteUsers);
+  useEffect(() => {
+    remoteUsersRef.current = remoteUsers;
+  }, [remoteUsers]);
   const primaryRemoteUser = remoteUsers[0];
 
   // Dynamic Patient Name detection
@@ -426,6 +430,33 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
   const recognitionRef = useRef<any>(null);
 
+  const connectRemoteUsersToMix = useCallback((users: typeof remoteUsers) => {
+    const audioCtx = mixAudioContextRef.current;
+    const destination = mixDestinationRef.current;
+    if (!audioCtx || !destination) return;
+
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+
+    users.forEach((user) => {
+      const track = user.audioTrack?.getMediaStreamTrack?.();
+      if (!track || track.readyState !== "live") return;
+      const trackKey = `${user.uid}_${track.id}`;
+      if (!connectedRemoteAudioIdsRef.current.has(trackKey)) {
+        try {
+          const remoteStream = new MediaStream([track]);
+          const remoteSource = audioCtx.createMediaStreamSource(remoteStream);
+          remoteSource.connect(destination);
+          connectedRemoteAudioIdsRef.current.add(trackKey);
+          console.log("🔊 Connected remote user audio to mix:", trackKey);
+        } catch (err) {
+          console.warn("Failed to connect remote audio track:", err);
+        }
+      }
+    });
+  }, []);
+
   const startAudioAndTranscriptCapture = useCallback(
     async (isCancelled?: () => boolean) => {
       try {
@@ -437,11 +468,11 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         }
         if (mediaRecorderRef.current?.state === "recording") return;
 
-        // 1. Mic access lo (fallback to Agora's mic track if getUserMedia fails)
-        let stream: MediaStream;
+        // 1. Local Mic access lo (fallback to Agora's mic track if getUserMedia fails)
+        let localStream: MediaStream;
         let micSource = "getUserMedia";
         try {
-          stream = await navigator.mediaDevices.getUserMedia({
+          localStream = await navigator.mediaDevices.getUserMedia({
             audio: true,
           });
         } catch (micErr) {
@@ -451,16 +482,16 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             throw micErr;
           }
           micSource = "agoraTrack.clone";
-          stream = new MediaStream([agoraTrack.clone()]);
+          localStream = new MediaStream([agoraTrack.clone()]);
         }
         if (isCancelled?.()) {
-          stream.getTracks().forEach((track) => track.stop());
+          localStream.getTracks().forEach((track) => track.stop());
           return;
         }
-        audioStreamRef.current = stream;
+        audioStreamRef.current = localStream;
         console.log("🎙️ Recording mic stream ready:", {
           micSource,
-          tracks: stream.getAudioTracks().map((t) => ({
+          tracks: localStream.getAudioTracks().map((t) => ({
             label: t.label,
             enabled: t.enabled,
             muted: t.muted,
@@ -468,13 +499,44 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           })),
         });
 
-        // 2. MediaRecorder start karo (Blob banane ke liye)
-        const mediaRecorder = new MediaRecorder(stream);
+        // 2. AudioContext setup karo (Local + Remote two-way mixing ke liye)
+        let recordStream: MediaStream = localStream;
+        try {
+          const AudioCtx =
+            window.AudioContext || (window as any).webkitAudioContext;
+          if (AudioCtx) {
+            const audioCtx = new AudioCtx();
+            if (audioCtx.state === "suspended") {
+              await audioCtx.resume().catch(() => {});
+            }
+            const destination = audioCtx.createMediaStreamDestination();
+            const localSource = audioCtx.createMediaStreamSource(localStream);
+            localSource.connect(destination);
+
+            mixAudioContextRef.current = audioCtx;
+            mixDestinationRef.current = destination;
+            connectedRemoteAudioIdsRef.current.clear();
+
+            // Connect any remote users already in the call
+            connectRemoteUsersToMix(remoteUsersRef.current);
+            recordStream = destination.stream;
+          }
+        } catch (mixErr) {
+          console.warn(
+            "AudioContext mixing failed, falling back to localStream:",
+            mixErr
+          );
+          recordStream = localStream;
+        }
+
+        // 3. Mixed stream ko MediaRecorder mein pass karo
+        const mediaRecorder = new MediaRecorder(recordStream);
         mediaRecorderRef.current = mediaRecorder;
         audioChunksRef.current = [];
         console.log("🔴 MediaRecorder initialized:", {
           mimeType: mediaRecorder.mimeType,
           state: mediaRecorder.state,
+          mixedTracks: recordStream.getAudioTracks().length,
         });
 
         mediaRecorder.ondataavailable = (e) => {
@@ -502,12 +564,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             "type:",
             finalBlob.type
           );
-          stream.getTracks().forEach((track) => track.stop());
+          localStream.getTracks().forEach((track) => track.stop());
         };
 
         mediaRecorder.start(1000); // Har 1 sec me chunk capture karega
 
-        // 3. Live Speech-to-Text (Chrome/Edge me chalega)
+        // 4. Live Speech-to-Text (Sirf local mic ke liye kaam karega)
         const SpeechRecognition =
           (window as any).SpeechRecognition ||
           (window as any).webkitSpeechRecognition;
@@ -537,11 +599,31 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           recognitionRef.current = recognition;
         }
       } catch (err) {
-        console.error("Mic Error:", err);
+        console.error("Mic / Audio Mix Error:", err);
       }
     },
-    []
+    [connectRemoteUsersToMix]
   );
+
+  // Connect remote users' audio tracks dynamically whenever they join or publish audio
+  useEffect(() => {
+    connectRemoteUsersToMix(remoteUsers);
+  }, [remoteUsers, connectRemoteUsersToMix]);
+
+  // Ensure suspended AudioContext resumes on first user interaction
+  useEffect(() => {
+    const resumeCtx = () => {
+      if (mixAudioContextRef.current?.state === "suspended") {
+        mixAudioContextRef.current.resume().catch(() => {});
+      }
+    };
+    window.addEventListener("pointerdown", resumeCtx);
+    window.addEventListener("keydown", resumeCtx);
+    return () => {
+      window.removeEventListener("pointerdown", resumeCtx);
+      window.removeEventListener("keydown", resumeCtx);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
