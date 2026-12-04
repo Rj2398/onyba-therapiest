@@ -84,16 +84,20 @@ interface DashboardTablesData {
 
 const formatDateLabel = (dateStr?: string | null) => {
   if (!dateStr) return "—";
+
   try {
     const today = new Date();
     const datePart = dateStr.split("T")[0];
     const parts = datePart.split("-");
+
     if (parts.length !== 3) return dateStr;
+
     const year = parseInt(parts[0], 10);
     const month = parseInt(parts[1], 10) - 1;
     const day = parseInt(parts[2], 10);
 
     const targetDate = new Date(year, month, day);
+
     const todayDate = new Date(
       today.getFullYear(),
       today.getMonth(),
@@ -101,7 +105,8 @@ const formatDateLabel = (dateStr?: string | null) => {
     );
 
     const diffDays = Math.round(
-      (targetDate.getTime() - todayDate.getTime()) / (1000 * 60 * 60 * 24)
+      (targetDate.getTime() - todayDate.getTime()) /
+      (1000 * 60 * 60 * 24)
     );
 
     if (diffDays === 0) return "Today";
@@ -109,56 +114,92 @@ const formatDateLabel = (dateStr?: string | null) => {
     if (diffDays === -1) return "Yesterday";
 
     const months = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
-    return `${months[month]} ${day}, ${year}`;
+
+    return `${String(day).padStart(2, "0")} ${months[month]} ${year}`;
+
   } catch (e) {
     return dateStr;
   }
 };
+// const formatTimeLabel = (timeStr?: string | null) => {
+//   if (!timeStr) return "—";
+//   try {
+//     let cleanTime = timeStr;
+//     if (cleanTime.includes("T")) {
+//       try {
+//         const d = new Date(cleanTime);
+//         if (!isNaN(d.getTime())) {
+//           let h = d.getHours();
+//           const m = String(d.getMinutes()).padStart(2, "0");
+//           const ap = h >= 12 ? "PM" : "AM";
+//           h = h % 12 || 12;
+//           return `${String(h).padStart(2, "0")}:${m} ${ap}`;
+//         }
+//       } catch {}
+//       const timePart = cleanTime.split("T")[1];
+//       if (timePart) {
+//         cleanTime = timePart.split(".")[0].split("Z")[0];
+//       }
+//     }
+//     const [hourStr, minuteStr] = cleanTime.split(":");
+//     let hour = parseInt(hourStr, 10);
+//     if (isNaN(hour)) return timeStr;
+//     const ampm = hour >= 12 ? "PM" : "AM";
+//     hour = hour % 12 || 12;
+//     const min = minuteStr ? minuteStr.padStart(2, "0") : "00";
+//     return `${String(hour).padStart(2, "0")}:${min} ${ampm}`;
+//   } catch (e) {
+//     return timeStr;
+//   }
+// };
+
 
 const formatTimeLabel = (timeStr?: string | null) => {
   if (!timeStr) return "—";
+
   try {
     let cleanTime = timeStr;
+
     if (cleanTime.includes("T")) {
       try {
         const d = new Date(cleanTime);
+
         if (!isNaN(d.getTime())) {
-          let h = d.getHours();
+          const h = String(d.getHours()).padStart(2, "0");
           const m = String(d.getMinutes()).padStart(2, "0");
-          const ap = h >= 12 ? "PM" : "AM";
-          h = h % 12 || 12;
-          return `${String(h).padStart(2, "0")}:${m} ${ap}`;
+          const s = String(d.getSeconds()).padStart(2, "0");
+
+          return `${h}:${m}:${s}`;
         }
       } catch { }
+
       const timePart = cleanTime.split("T")[1];
+
       if (timePart) {
         cleanTime = timePart.split(".")[0].split("Z")[0];
       }
     }
-    const [hourStr, minuteStr] = cleanTime.split(":");
-    let hour = parseInt(hourStr, 10);
+
+    const [hourStr, minuteStr, secondStr] = cleanTime.split(":");
+
+    const hour = parseInt(hourStr, 10);
+
     if (isNaN(hour)) return timeStr;
-    const ampm = hour >= 12 ? "PM" : "AM";
-    hour = hour % 12 || 12;
-    const min = minuteStr ? minuteStr.padStart(2, "0") : "00";
-    return `${String(hour).padStart(2, "0")}:${min} ${ampm}`;
+
+    const h = String(hour).padStart(2, "0");
+    const m = minuteStr ? minuteStr.padStart(2, "0") : "00";
+    const s = secondStr ? secondStr.padStart(2, "0") : "00";
+
+    return `${h}:${m}:${s}`;
+
   } catch (e) {
     return timeStr;
   }
 };
+
 
 const getPatientDisplayName = (name?: string | null, id?: number | null) => {
   if (name && name.trim()) return name.trim();
@@ -397,8 +438,6 @@ const Dashboard = () => {
       }
 
       const now = Date.now();
-      // const now = 1796293800000
-
 
       // If current time has already passed the session end time, session cannot be started
       if (now > sessionEndDateTime) {

@@ -4,6 +4,8 @@ import Link from "next/link";
 import React, { useEffect, useState } from "react";
 import { requestApi } from "@/src/utils/api";
 import Pagination from "@/src/component/common/Pagintion";
+import { timeFormat } from "@/src/utils/timeFormat";
+import { formatDate } from "@/src/utils/dateFormat";
 import AgendaCalendarPopup from "@/src/component/AgendaCalendarPopup";
 import DateRangePicker from "@/src/component/DateRangePicker";
 
@@ -70,9 +72,8 @@ const Patient = () => {
         "Nov",
         "Dec",
       ];
-      return `${
-        months[date.getMonth()]
-      } ${date.getDate()}, ${date.getFullYear()}`;
+      return `${months[date.getMonth()]
+        } ${date.getDate()}, ${date.getFullYear()}`;
     } catch (e) {
       return dateStr;
     }
@@ -128,9 +129,9 @@ const Patient = () => {
         const formattedDateRange =
           dateRange.startDate && dateRange.endDate
             ? [
-                formatApiDate(dateRange.startDate),
-                formatApiDate(dateRange.endDate),
-              ]
+              formatApiDate(dateRange.startDate),
+              formatApiDate(dateRange.endDate),
+            ]
             : null;
 
         const response = await requestApi({
@@ -320,8 +321,8 @@ const Patient = () => {
                     const avatarUrl = typeof patient.profile_image === "string"
                       ? patient.profile_image
                       : patient.profile_image && typeof patient.profile_image === "object" && "url" in patient.profile_image
-                      ? (patient.profile_image as any).url || "/images/dash-user-icon.svg"
-                      : "/images/dash-user-icon.svg";
+                        ? (patient.profile_image as any).url || "/images/dash-user-icon.svg"
+                        : "/images/dash-user-icon.svg";
                     const patientName = patient.name || (patient.email ? patient.email.split("@")[0] : `Patient #${patient.id || index + 1}`);
 
                     return (
@@ -356,13 +357,10 @@ const Patient = () => {
                                   src="/images/table-date-inner-icon.svg"
                                   alt=""
                                 />{" "}
-                                {formatDisplayDate(patient.next_session_date)}
+                                {formatDate(patient.next_session_date)}
                               </span>
                               <span className="dbt-subtext session">
-                                {formatDisplayTimeRange(
-                                  patient.next_session_start_time,
-                                  patient.next_session_end_time
-                                )}
+                                {timeFormat(patient.next_session_start_time)} - {timeFormat(patient.next_session_end_time)}
                               </span>
                             </>
                           ) : (
@@ -379,11 +377,10 @@ const Patient = () => {
                         </td>
                         <td>
                           <span
-                            className={`dbt4-status-badge ${
-                              patient.is_active === 1
-                                ? "dbt4-badge-active"
-                                : "dbt4-badge-inactive"
-                            }`}
+                            className={`dbt4-status-badge ${patient.is_active === 1
+                              ? "dbt4-badge-active"
+                              : "dbt4-badge-inactive"
+                              }`}
                           >
                             {patient.is_active === 1 ? "Active" : "Inactive"}
                           </span>

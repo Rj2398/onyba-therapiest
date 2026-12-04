@@ -1,6 +1,6 @@
 "use client";
 import ViewSummaryChatModal from "@/src/component/ViewSummaryChatModal";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, ReactNode } from "react";
 import profileData from "@/src/data/patientProfileData.json";
 import Pagination from "@/src/component/common/Pagintion";
 import Link from "next/link";
@@ -8,6 +8,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import DateRangePicker from "@/src/component/DateRangePicker";
 import { FaChevronRight } from "react-icons/fa6";
 import { requestApi } from "@/src/utils/api";
+import { timeFormat } from "@/src/utils/timeFormat";
+import { formatDate } from "@/src/utils/dateFormat";
+
 
 interface PatientDetails {
   id: number;
@@ -47,6 +50,7 @@ interface PatientDetails {
 }
 
 interface SessionItem {
+  service_name: ReactNode;
   patient_type: string;
   id: number;
   session_date: string;
@@ -360,7 +364,7 @@ const PatientProfile = () => {
                       DIN No.: <span>{patientInfo.dni_no || "—"}</span>
                     </p>
                     <p>
-                      D.O.B: <span>{formatDisplayDate(patientInfo.dob)}</span>
+                      D.O.B: <span>{formatDate(patientInfo.dob)}</span>
                     </p>
                     {/* <p>
                       History No.: <span>{patientInfo.history_number || patientInfo.historyNo || "—"}</span>
@@ -387,7 +391,11 @@ const PatientProfile = () => {
                 </div>
                 <div className="dbt-pcard-info-row">
                   Marital Status -:{" "}
-                  <span>{patientInfo.marrital_status || "—"}</span>
+                  <span>  {patientInfo.marrital_status
+                    ? patientInfo.marrital_status.charAt(0).toUpperCase() +
+                    patientInfo.marrital_status.slice(1)
+                    : "—"}
+                  </span>
                 </div>
                 <div className="dbt-pcard-info-row">
                   Company -: <span>{patientInfo.company || patientInfo.insurance_company || "—"}</span>
@@ -408,7 +416,7 @@ const PatientProfile = () => {
 
               <div className="dbt-pcard-section dbt-pcard-session-next">
                 <div className="dbt-pcard-info-row">
-                  Reg. Date: <span>{formatDisplayDate(patientInfo.created_at || patientInfo.registration_date || null)}</span>
+                  Reg. Date: <span>{formatDate(patientInfo.created_at || patientInfo.registration_date || null)}</span>
                 </div>
                 <div className="dbt-pcard-session-heading">
                   Next Session Details:
@@ -417,7 +425,7 @@ const PatientProfile = () => {
                   Date -:{" "}
                   <span>
                     {patientInfo.next_session?.date
-                      ? formatDisplayDate(patientInfo.next_session.date)
+                      ? formatDate(patientInfo.next_session.date)
                       : "—"}
                   </span>
                 </div>
@@ -426,10 +434,7 @@ const PatientProfile = () => {
                   <span>
                     {patientInfo.next_session?.start_time &&
                       patientInfo.next_session?.end_time
-                      ? formatDisplayTimeRange(
-                        patientInfo.next_session.start_time,
-                        patientInfo.next_session.end_time
-                      )
+                      ? timeFormat(patientInfo.next_session.start_time) + " - " + timeFormat(patientInfo.next_session.end_time)
                       : "—"}
                   </span>
                 </div>
@@ -441,7 +446,7 @@ const PatientProfile = () => {
                   Last Session -:{" "}
                   <span>
                     {patientInfo.last_session?.date
-                      ? formatDisplayDate(patientInfo.last_session.date)
+                      ? formatDate(patientInfo.last_session.date)
                       : "—"}
                   </span>
                 </div>
@@ -450,13 +455,11 @@ const PatientProfile = () => {
                   <span>
                     {patientInfo.last_session?.start_time &&
                       patientInfo.last_session?.end_time
-                      ? formatDisplayTimeRange(
-                        patientInfo.last_session.start_time,
-                        patientInfo.last_session.end_time
-                      )
+                      ? timeFormat(patientInfo.last_session.start_time) + " - " + timeFormat(patientInfo.last_session.end_time)
                       : "—"}
                   </span>
                 </div>
+
               </div>
             </div>
           )}
@@ -742,9 +745,14 @@ const PatientProfile = () => {
                     {/* <th className="dbt3-th-cell dbt4-pad-left">History No.</th> */}
                     <th className="dbt3-th-cell">Date & Time</th>
                     <th className="dbt3-th-cell">Mode</th>
+                    <th className="dbt3-th-cell">Payment</th>
+                    <th className="dbt3-th-cell">Invoice No.</th>
+
                     <th className="dbt3-th-cell">Session Status</th>
                     {/* <th className="dbt3-th-cell">AI Summary</th> */}
                     <th className="dbt3-th-cell">Notes Status</th>
+                    <th className="dbt3-th-cell">Payment Type</th>
+
                     <th className="dbt3-th-cell dbt4-pad-right">Action</th>
                   </tr>
                 </thead>
@@ -787,19 +795,17 @@ const PatientProfile = () => {
                         <tr className="dbt-table-row" key={session.id}>
                           <td>
                             <div className="dbt-datetime-block">
+                              <span className="dbt-time-sub" style={{ fontWeight: "bold !important", color: "black" }}>{session?.service_name} Session</span>
                               <span className="dbt-date-main">
                                 <img
                                   src="/images/table-date-inner-icon.svg"
                                   alt=""
                                   className="dbt-table-inline-icon"
                                 />{" "}
-                                {formatDisplayDate(session.session_date)}
+                                {formatDate(session.session_date)}
                               </span>
                               <span className="dbt-time-sub">
-                                {formatDisplayTimeRange(
-                                  session.session_start_time,
-                                  session.session_end_time
-                                )}
+                                {timeFormat(session.session_start_time) + " - " + timeFormat(session.session_end_time)}
                               </span>
                             </div>
                           </td>
@@ -823,9 +829,41 @@ const PatientProfile = () => {
                                 .toLowerCase()
                                 .replace(" ", "-")}`}
                             >
+                              {/* {session?.payment_status == "paid" ? "session" : "Unpaid"} */}
+                              {session?.session_amount ? `$${session?.session_amount}` : "—"}
+                              {/* {session?.session_amount ? `$${session?.paid_amount}` : "—"} */}
+
+                            </span>
+                          </td>
+
+                          <td>
+                            <span
+                              className=""
+                            >
+                              {session?.invoice_number ? `${session?.invoice_number}` : "—"}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`dbt-badge-status status-${status
+                                .toLowerCase()
+                                .replace(" ", "-")}`}
+                            >
                               {status}
                             </span>
                           </td>
+
+                          <td>
+                            <span
+                              className={`dbt-badge-status status-${status
+                                .toLowerCase()
+                                .replace(" ", "-")}`}
+                            >
+                              {session?.payment_type ? `${session?.payment_type}` : "—"}
+                            </span>
+                          </td>
+
+
                           <td className="dbt-empty-cell">—</td>
                           <td className="dbt4-pad-right">
                             <Link

@@ -232,13 +232,13 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
     const nestedPatientId =
       typeof newPatient === "object" && newPatient !== null
         ? Object.values(newPatient).find(
-            (value): value is { id: string | number } =>
-              typeof value === "object" &&
-              value !== null &&
-              "id" in value &&
-              (typeof value.id === "string" ||
-                typeof value.id === "number")
-          )?.id
+          (value): value is { id: string | number } =>
+            typeof value === "object" &&
+            value !== null &&
+            "id" in value &&
+            (typeof value.id === "string" ||
+              typeof value.id === "number")
+        )?.id
         : undefined;
     const newId =
       newPatient?.id ||
@@ -465,24 +465,56 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
     return selectedService?.name?.toLowerCase().includes("family");
   }, [selectedService]);
 
+  // const formatSummaryDate = () => {
+  //   if (!selectedDay) return "-";
+  //   return `${MONTH_NAMES[month]} ${selectedDay}, ${year}`;
+  // };
+
   const formatSummaryDate = () => {
     if (!selectedDay) return "-";
-    return `${MONTH_NAMES[month]} ${selectedDay}, ${year}`;
+
+    const date = new Date(year, month, selectedDay);
+
+    return date.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
   };
+
+  // const formatDisplayTime = () => {
+  //   if (!selectedSlot) return "-";
+
+  //   const to12Hr = (timeStr: string) => {
+  //     if (!timeStr) return "";
+  //     const [hStr, mStr] = timeStr.split(":");
+  //     const hour = parseInt(hStr, 10);
+  //     const period = hour >= 12 ? "PM" : "AM";
+  //     const formattedHour = hour % 12 === 0 ? 12 : hour % 12;
+  //     return `${formattedHour}:${mStr} ${period}`;
+  //   };
+
+  //   return `${to12Hr(selectedSlot.start_time)} - ${to12Hr(
+  //     selectedSlot.end_time
+  //   )}`;
+  // };
+
 
   const formatDisplayTime = () => {
     if (!selectedSlot) return "-";
 
-    const to12Hr = (timeStr: string) => {
+    const to24Hr = (timeStr: string) => {
       if (!timeStr) return "";
-      const [hStr, mStr] = timeStr.split(":");
-      const hour = parseInt(hStr, 10);
-      const period = hour >= 12 ? "PM" : "AM";
-      const formattedHour = hour % 12 === 0 ? 12 : hour % 12;
-      return `${formattedHour}:${mStr} ${period}`;
+
+      const [hours, minutes, seconds = "00"] = timeStr.split(":");
+
+      return `${hours.padStart(2, "0")}:${minutes.padStart(
+        2,
+        "0"
+      )}:${seconds.padStart(2, "0")}`;
     };
 
-    return `${to12Hr(selectedSlot.start_time)} - ${to12Hr(
+    return `${to24Hr(selectedSlot.start_time)} - ${to24Hr(
       selectedSlot.end_time
     )}`;
   };
@@ -602,8 +634,8 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
       console.error("Error creating appointment:", err);
       toast.error(
         err?.response?.data?.message ||
-          err?.message ||
-          "Error processing request"
+        err?.message ||
+        "Error processing request"
       );
     } finally {
       setIsSubmitting(false);
@@ -864,8 +896,8 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                                 isPast
                                   ? "Past dates cannot be selected"
                                   : isHoliday
-                                  ? "Holiday"
-                                  : ""
+                                    ? "Holiday"
+                                    : ""
                               }
                             >
                               {day}
@@ -1065,8 +1097,8 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                       ? "Rescheduling..."
                       : "Creating..."
                     : isReschedule
-                    ? "Reschedule appointment"
-                    : "Create appointment"}
+                      ? "Reschedule appointment"
+                      : "Create appointment"}
                 </button>
               </div>
             </form>

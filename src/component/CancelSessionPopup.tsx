@@ -3,40 +3,42 @@ import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Base_image_url } from '@/src/config';
 import { requestApi } from '@/src/utils/api';
+import { timeFormat as formatSessionTime } from "@/src/utils/timeFormat";
+import { formatDate as formatSessionDate } from "@/src/utils/dateFormat";
 
-const formatSessionDate = (dateStr?: string) => {
-  if (!dateStr) return 'Apr 26, 2026';
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('en-US', {
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
-};
+// const formatSessionDate = (dateStr?: string) => {
+//   if (!dateStr) return 'Apr 26, 2026';
+//   try {
+//     const d = new Date(dateStr);
+//     if (isNaN(d.getTime())) return dateStr;
+//     return d.toLocaleDateString('en-US', {
+//       month: 'short',
+//       day: '2-digit',
+//       year: 'numeric',
+//     });
+//   } catch {
+//     return dateStr;
+//   }
+// };
 
-const formatSessionTime = (timeStr?: string) => {
-  if (!timeStr) return '2:00 PM';
-  try {
-    const parts = timeStr.split(':');
-    if (parts.length >= 2) {
-      let hours = parseInt(parts[0], 10);
-      const minutes = parts[1];
-      if (isNaN(hours)) return timeStr;
-      const ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12;
-      hours = hours ? hours : 12;
-      return `${hours}:${minutes} ${ampm}`;
-    }
-    return timeStr;
-  } catch {
-    return timeStr;
-  }
-};
+// const formatSessionTime = (timeStr?: string) => {
+//   if (!timeStr) return '2:00 PM';
+//   try {
+//     const parts = timeStr.split(':');
+//     if (parts.length >= 2) {
+//       let hours = parseInt(parts[0], 10);
+//       const minutes = parts[1];
+//       if (isNaN(hours)) return timeStr;
+//       const ampm = hours >= 12 ? 'PM' : 'AM';
+//       hours = hours % 12;
+//       hours = hours ? hours : 12;
+//       return `${hours}:${minutes} ${ampm}`;
+//     }
+//     return timeStr;
+//   } catch {
+//     return timeStr;
+//   }
+// };
 
 const formatSessionType = (mode?: string, serviceName?: string) => {
   const raw = mode || serviceName;
@@ -141,8 +143,8 @@ const CancelSessionPopup: React.FC<CancelSessionPopupProps> = ({
   const patientName = resolvedSessionData?.name || 'John Doe';
   const patientAge =
     resolvedSessionData?.age !== undefined &&
-    resolvedSessionData?.age !== null &&
-    resolvedSessionData?.age !== ''
+      resolvedSessionData?.age !== null &&
+      resolvedSessionData?.age !== ''
       ? `${resolvedSessionData.age} yrs`
       : '18 yrs';
   const formattedDate = formatSessionDate(resolvedSessionData?.session_date);

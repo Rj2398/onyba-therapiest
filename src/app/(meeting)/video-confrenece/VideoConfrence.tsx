@@ -1320,10 +1320,17 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
   const formatChatTime = (msg: FirebaseChatMessage): string => {
     const ms = getMsgTime(msg);
+
     if (ms > 0) {
       const d = new Date(ms);
+
       if (!isNaN(d.getTime()) && d.getFullYear() > 1970) {
-        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        return d.toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
       }
     }
 
@@ -1336,11 +1343,27 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     ];
 
     for (const field of candidateFields) {
-      if (
-        typeof field === "string" &&
-        /^\d{1,2}:\d{2}(\s?[AP]M)?$/i.test(field.trim())
-      ) {
-        return field.trim();
+      if (typeof field === "string") {
+        const value = field.trim();
+
+        const match = value.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?$/i);
+
+        if (match) {
+          let hour = Number(match[1]);
+          const minute = match[2];
+          const second = match[3] || "00";
+          const period = match[4]?.toUpperCase();
+
+          if (period) {
+            if (hour < 1 || hour > 12) continue;
+            if (period === "PM" && hour !== 12) hour += 12;
+            if (period === "AM" && hour === 12) hour = 0;
+          } else if (hour > 23) {
+            continue;
+          }
+
+          return `${String(hour).padStart(2, "0")}:${minute}:${second}`;
+        }
       }
     }
 

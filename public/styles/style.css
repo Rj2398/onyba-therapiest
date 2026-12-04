@@ -122,10 +122,8 @@ body {
 }
 
 input[type="file"]::file-selector-button {
-  background: var(
-    --tp-olive-green,
-    linear-gradient(180deg, #93996d 0%, #52553e 100%)
-  );
+  background: var(--tp-olive-green,
+      linear-gradient(180deg, #93996d 0%, #52553e 100%));
   border: 1px solid var(--tp-olive-green, #52553e);
   border-radius: 6px;
   color: #ffffff;
@@ -439,10 +437,8 @@ input[type="email"] {
 
 .therapist-profile-container .tp-toggle-pill.active,
 .tp-toggle-pill.active {
-  background: var(
-    --tp-olive-green,
-    linear-gradient(180deg, #93996d 0%, #52553e 100%)
-  );
+  background: var(--tp-olive-green,
+      linear-gradient(180deg, #93996d 0%, #52553e 100%));
   border-color: var(--tp-olive-green, #52553e);
   color: #ffffff;
 }
@@ -593,15 +589,12 @@ input[type="email"] {
   transition: all 0.15s;
 }
 
-.therapist-profile-container .tp-checkbox-item input:checked ~ .checkmark {
+.therapist-profile-container .tp-checkbox-item input:checked~.checkmark {
   background-color: var(--tp-primary-plum);
   border-color: var(--tp-primary-plum);
 }
 
-.therapist-profile-container
-  .tp-checkbox-item
-  input:checked
-  ~ .checkmark:after {
+.therapist-profile-container .tp-checkbox-item input:checked~.checkmark:after {
   content: "";
   position: absolute;
   left: 4px;
@@ -665,7 +658,7 @@ input[type="email"] {
 }
 
 /* Rotate indicator arrow when dropdown is open */
-.therapist-profile-container .show ~ .arrow,
+.therapist-profile-container .show~.arrow,
 .therapist-profile-container .tp-custom-select-wrapper:has(.show) .arrow {
   transform: rotate(180deg);
 }
@@ -679,11 +672,9 @@ input[type="email"] {
 .onyba-login-section {
   width: 100%;
   height: 100vh;
-  background: radial-gradient(
-    201.07% 201.07% at 50% 50%,
-    #ffffff 0%,
-    #93996d 100%
-  );
+  background: radial-gradient(201.07% 201.07% at 50% 50%,
+      #ffffff 0%,
+      #93996d 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -917,11 +908,9 @@ input[type="email"] {
   width: 536px;
   height: 600px;
   background-color: rgba(255, 255, 255, 0.25);
-  background: radial-gradient(
-    57.18% 57.18% at 50% 50%,
-    #93996d 0%,
-    #ffffff 100%
-  );
+  background: radial-gradient(57.18% 57.18% at 50% 50%,
+      #93996d 0%,
+      #ffffff 100%);
   border-radius: 50%;
   z-index: 1;
 }
@@ -2164,12 +2153,10 @@ span.dbt-subtext.session {
   bottom: 0;
   pointer-events: none;
   /* Har 136px (1 hour) par perfect solid horizontal border setup */
-  background-image: linear-gradient(
-    to bottom,
-    transparent 135px,
-    #e2e8f0 135px,
-    #e2e8f0 136px
-  );
+  background-image: linear-gradient(to bottom,
+      transparent 135px,
+      #e2e8f0 135px,
+      #e2e8f0 136px);
   background-size: 100% 136px;
 }
 
@@ -3474,12 +3461,19 @@ select.acp-form-input-field {
 }
 
 span.status {
-  padding: 8px 5px;
+  /* padding: 8px 5px;
   border-radius: 15px;
   font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   justify-content: center;
+  width: 100px; */
+  display: inline-block;
+  padding: 8px 5px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
   width: 100px;
 }
 
@@ -3493,6 +3487,11 @@ span.status.couple-text {
   background: #fef0fa;
 }
 
+span.status.partially-paid {
+  background-color: #FEF3C7;
+  color: #92400E;
+}
+
 span.status.Child-text {
   color: #6c49fc;
   background: #f6f4fe;
@@ -3502,6 +3501,12 @@ span.status.family-text {
   background: #fff9e3;
   color: #e07706;
 }
+
+span.status.pending {
+  background: #FFF9E3;
+  color: #F68D2B;
+}
+
 
 span.status.coaching-text {
   color: #178dcc;
@@ -4375,7 +4380,7 @@ a.session-mode span {
   background-color: #fdfafb;
 } */
 
-.custom-payment-checkbox-input:checked ~ .custom-payment-checkbox-box {
+.custom-payment-checkbox-input:checked~.custom-payment-checkbox-box {
   background-color: #74505c;
 }
 
@@ -4392,7 +4397,7 @@ a.session-mode span {
   transform: rotate(45deg);
 }
 
-.custom-payment-checkbox-input:checked ~ .custom-payment-checkbox-box::after {
+.custom-payment-checkbox-input:checked~.custom-payment-checkbox-box::after {
   display: block;
 }
 
@@ -4915,7 +4920,7 @@ a.session-mode span {
   box-sizing: border-box;
 }
 
-.ps-dashboard-v3-checkbox-container input:checked ~ .ps-dashboard-v3-checkmark {
+.ps-dashboard-v3-checkbox-container input:checked~.ps-dashboard-v3-checkmark {
   background-color: #74505c;
 }
 
@@ -4932,9 +4937,7 @@ a.session-mode span {
   transform: rotate(45deg);
 }
 
-.ps-dashboard-v3-checkbox-container
-  input:checked
-  ~ .ps-dashboard-v3-checkmark::after {
+.ps-dashboard-v3-checkbox-container input:checked~.ps-dashboard-v3-checkmark::after {
   display: block;
 }
 
@@ -5109,7 +5112,7 @@ a.session-mode span {
   flex-direction: column;
 }
 
-.ony-dashboard-col-left > div:not(:first-child) {
+.ony-dashboard-col-left>div:not(:first-child) {
   margin-top: 32px;
 }
 
@@ -5699,7 +5702,7 @@ a.session-mode span {
   box-sizing: border-box;
 }
 
-.ps-part4-checkbox-wrapper input:checked ~ .ps-part4-checkmark {
+.ps-part4-checkbox-wrapper input:checked~.ps-part4-checkmark {
   background-color: #74505c;
 }
 
@@ -5716,7 +5719,7 @@ a.session-mode span {
   transform: rotate(45deg);
 }
 
-.ps-part4-checkbox-wrapper input:checked ~ .ps-part4-checkmark::after {
+.ps-part4-checkbox-wrapper input:checked~.ps-part4-checkmark::after {
   display: block;
 }
 
@@ -5817,6 +5820,7 @@ a.session-mode span {
   font-size: 16px;
   font-weight: 500;
   color: #111827;
+  margin-top: 2px;
 }
 
 .pfd-btn-area {
@@ -8407,7 +8411,7 @@ div#accordionExample .accordion-item {
   transition: all 0.2s;
 }
 
-.onyba-spec-pop-checkbox-row input:checked ~ .onyba-spec-pop-checkmark {
+.onyba-spec-pop-checkbox-row input:checked~.onyba-spec-pop-checkmark {
   background-color: #512b32;
   border-color: #512b32;
 }
@@ -8425,7 +8429,7 @@ div#accordionExample .accordion-item {
   transform: rotate(45deg);
 }
 
-.onyba-spec-pop-checkbox-row input:checked ~ .onyba-spec-pop-checkmark::after {
+.onyba-spec-pop-checkbox-row input:checked~.onyba-spec-pop-checkmark::after {
   display: block;
 }
 
@@ -9692,12 +9696,12 @@ div#accordionExample .accordion-item {
   white-space: nowrap;
 }
 
-.agd-popup-time-input:hover + .agd-popup-time-label {
+.agd-popup-time-input:hover+.agd-popup-time-label {
   border-color: #6e7254;
   background-color: #f8f9fa;
 }
 
-.agd-popup-time-input:checked + .agd-popup-time-label {
+.agd-popup-time-input:checked+.agd-popup-time-label {
   background-color: #6e7254;
   color: #ffffff;
   border-color: #6e7254;
@@ -10093,17 +10097,21 @@ div#accordionExample .accordion-item {
   .holiday-date-box {
     gap: 8px;
   }
+
   .holiday-date-field {
     gap: 6px;
   }
+
   .holiday-date-field label {
     font-size: 13px;
   }
+
   .holiday-input {
     padding: 0 10px;
     height: 38px;
     gap: 6px;
   }
+
   .holiday-input span {
     font-size: 12px;
   }
@@ -10143,9 +10151,11 @@ div#accordionExample .accordion-item {
   margin: 24px 0;
   gap: 30px;
 }
+
 .ps-session-volume-slider-container {
   display: none !important;
 }
+
 .patient-consent-left {
   flex: 1;
 }
@@ -10238,3 +10248,67 @@ div#accordionExample .accordion-item {
   cursor: pointer;
   margin: 0;
 }
+
+.earnig-view-btn.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+
+.clinic-sheet-icon {
+  position: relative;
+  display: inline-flex;
+  padding: 6px 12px 6px 15px;
+  background-color: #DEDFD2;
+  border-radius: 25px;
+  cursor: pointer;
+}
+
+.clinic-sheet-tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  top: 50%;
+  transform: translatey(-50%);
+  background-color: #333333;
+  color: #fff;
+  padding: 7px 12px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  z-index: 9999;
+  transition: all 0.2s ease;
+}
+
+.clinic-sheet-icon:hover .clinic-sheet-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* .payment-status-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  min-width: 65px;
+}
+
+.payment-status-badge.paid {
+  background-color: #DCFCE7;
+  color: #166534;
+}
+.payment-status-badge.pending {
+  background-color: #F97316;
+  color: white;
+}
+
+.payment-status-badge.partially-paid {
+  background-color: #FEF3C7;
+  color: #92400E;
+} */

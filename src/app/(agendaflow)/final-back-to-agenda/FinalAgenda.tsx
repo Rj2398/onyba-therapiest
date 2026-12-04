@@ -11,44 +11,63 @@ import { requestApi } from "@/src/utils/api";
 import axios from "axios";
 import { API_BASE_URL, } from "@/src/config";
 import { uploadMedia } from "@/src/utils/formdataApi";
+import { timeFormat as formatTime } from "@/src/utils/timeFormat";
+import { formatDate } from "@/src/utils/dateFormat";
 
 export interface FinalAgendaProps {
   sessionData?: any;
   isLoading?: boolean;
 }
 
-const formatDate = (dateStr?: string) => {
-  if (!dateStr) return "";
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "2-digit",
-      year: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
-};
+interface AllServiceOption {
+  id: string | number;
+  name: string;
+  service_price?: string | number | null;
+}
 
-const formatTime = (timeStr?: string) => {
-  if (!timeStr) return "";
-  try {
-    const parts = timeStr.split(":");
-    if (parts.length >= 2) {
-      let hours = parseInt(parts[0], 10);
-      const minutes = parts[1];
-      const ampm = hours >= 12 ? "PM" : "AM";
-      hours = hours % 12;
-      hours = hours ? hours : 12;
-      return `${hours}:${minutes} ${ampm}`;
-    }
-    return timeStr;
-  } catch {
-    return timeStr;
-  }
-};
+interface AllServiceApiItem {
+  id?: string | number | null;
+  service_id?: string | number | null;
+  service_name?: string;
+  name?: string;
+  title?: string;
+  service_price?: string | number | null;
+  price?: string | number | null;
+  amount?: string | number | null;
+}
+
+// const formatDate = (dateStr?: string) => {
+//   if (!dateStr) return "";
+//   try {
+//     const d = new Date(dateStr);
+//     if (isNaN(d.getTime())) return dateStr;
+//     return d.toLocaleDateString("en-US", {
+//       month: "short",
+//       day: "2-digit",
+//       year: "numeric",
+//     });
+//   } catch {
+//     return dateStr;
+//   }
+// };
+
+// const formatTime = (timeStr?: string) => {
+//   if (!timeStr) return "";
+//   try {
+//     const parts = timeStr.split(":");
+//     if (parts.length >= 2) {
+//       let hours = parseInt(parts[0], 10);
+//       const minutes = parts[1];
+//       const ampm = hours >= 12 ? "PM" : "AM";
+//       hours = hours % 12;
+//       hours = hours ? hours : 12;
+//       return `${hours}:${minutes} ${ampm}`;
+//     }
+//     return timeStr;
+//   } catch {
+//     return timeStr;
+//   }
+// };
 
 // const formatTimeRange = (start?: string, end?: string) => {
 //   if (!start && !end) return "";
@@ -390,6 +409,13 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   const pDetails = Array.isArray(sessionData?.payment_details)
     ? sessionData.payment_details[0]
     : sessionData?.payment_details;
+  const currentAdditionalServices =
+    Array.isArray(pDetails?.additional_services) &&
+      pDetails.additional_services.length > 0
+      ? pDetails.additional_services
+      : Array.isArray(sessionData?.additional_services)
+        ? sessionData.additional_services
+        : [];
 
   const isAdditionalPaymentRequested = Boolean(
     pDetails?.additional_payment_requested === true ||
@@ -405,39 +431,60 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   const [serviceList, setServiceList] = useState<{ id: any; name: string }[]>(
     []
   );
+  const [allServices, setAllServices] = useState<AllServiceOption[]>([]);
+  const [isLoadingAllServices, setIsLoadingAllServices] = useState(true);
   const [selectedServiceId, setSelectedServiceId] = useState<string | number>(
     ""
   );
+  const [selectedAllServiceIds, setSelectedAllServiceIds] = useState<
+    Array<string | number>
+  >([]);
   const [isServiceDropdownOpen, setIsServiceDropdownOpen] = useState(false);
+  const [isAllServicesDropdownOpen, setIsAllServicesDropdownOpen] =
+    useState(false);
+  const [isAddingSelectedServices, setIsAddingSelectedServices] =
+    useState(false);
 
-  const addedServiceIdentifiers = useMemo(() => {
-    const set = new Set<string>();
-    if (Array.isArray(sessionData?.additional_services)) {
-      sessionData.additional_services.forEach((item: any) => {
-        if (item.id !== undefined && item.id !== null)
-          set.add(String(item.id).toLowerCase());
-        if (item.service_id !== undefined && item.service_id !== null)
-          set.add(String(item.service_id).toLowerCase());
-        if (item.service_name)
-          set.add(String(item.service_name).toLowerCase().trim());
-        if (item.name) set.add(String(item.name).toLowerCase().trim());
-      });
-    }
-    return set;
-  }, [sessionData?.additional_services]);
-
-  const availableDropdownServices = useMemo(() => {
-    return serviceList.filter((item) => {
-      const itemId = String(item.id).toLowerCase();
-      const itemName = String(item.name || "")
-        .toLowerCase()
-        .trim();
-      return (
-        !addedServiceIdentifiers.has(itemId) &&
-        !addedServiceIdentifiers.has(itemName)
+  const addedServiceIdentifiers = new Set<string>();
+  const servicesAlreadyAdded =
+    Array.isArray(pDetails?.additional_services) &&
+      pDetails.additional_services.length > 0
+      ? pDetails.additional_services
+      : Array.isArray(sessionData?.additional_services)
+        ? sessionData.additional_services
+        : [];
+  servicesAlreadyAdded.forEach((item: any) => {
+    if (item.id !== undefined && item.id !== null)
+      addedServiceIdentifiers.add(String(item.id).toLowerCase());
+    if (item.service_id !== undefined && item.service_id !== null)
+      addedServiceIdentifiers.add(String(item.service_id).toLowerCase());
+    if (item.service_name)
+      addedServiceIdentifiers.add(
+        String(item.service_name).toLowerCase().trim()
       );
-    });
-  }, [serviceList, addedServiceIdentifiers]);
+    if (item.name)
+      addedServiceIdentifiers.add(String(item.name).toLowerCase().trim());
+  });
+
+  const availableDropdownServices = serviceList.filter((item) => {
+    const itemId = String(item.id).toLowerCase();
+    const itemName = String(item.name || "")
+      .toLowerCase()
+      .trim();
+    return (
+      !addedServiceIdentifiers.has(itemId) &&
+      !addedServiceIdentifiers.has(itemName)
+    );
+  });
+
+  const availableAllServices = allServices.filter((item) => {
+    const itemId = String(item.id).toLowerCase();
+    const itemName = item.name.toLowerCase().trim();
+    return (
+      !addedServiceIdentifiers.has(itemId) &&
+      !addedServiceIdentifiers.has(itemName)
+    );
+  });
 
   useEffect(() => {
     const fetchServices = async () => {
@@ -466,6 +513,54 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     fetchServices();
   }, []);
 
+  useEffect(() => {
+    const fetchAllServices = async () => {
+      try {
+        const res = await requestApi({
+          endpoint: "get-services",
+          method: "POST",
+        });
+
+        const list: AllServiceApiItem[] =
+          res?.data?.services ||
+          res?.data?.all_services ||
+          res?.data?.data?.services ||
+          (Array.isArray(res?.data?.data)
+            ? res.data.data
+            : Array.isArray(res?.data)
+              ? res.data
+              : []);
+
+        if (Array.isArray(list)) {
+          setAllServices(
+            list.flatMap((item) => {
+              const id = item.id ?? item.service_id;
+              if (id === undefined || id === null) return [];
+
+              return [{
+                id,
+                name:
+                  item.service_name ||
+                  item.name ||
+                  item.title ||
+                  `Service #${id}`,
+                service_price:
+                  item.service_price ?? item.price ?? item.amount,
+              }];
+            })
+          );
+        }
+      } catch (err) {
+        console.error("Error fetching all services in FinalAgenda:", err);
+        toast.error("Failed to load all services.");
+      } finally {
+        setIsLoadingAllServices(false);
+      }
+    };
+
+    fetchAllServices();
+  }, []);
+
   const fetchConsentFeedback = async (sid?: string | number) => {
     const targetId =
       sid || session_id || sessionData?.therapy_session_id || sessionData?.id;
@@ -489,19 +584,23 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     }
   };
 
-  const fetchSessionDetails = async () => {
-    if (!session_id) return;
-    fetchConsentFeedback(session_id);
+  const fetchSessionDetails = async (
+    sid?: string | number
+  ) => {
+    const targetSessionId =
+      sid || session_id || sessionData?.therapy_session_id || sessionData?.id;
+    if (!targetSessionId) return;
+    fetchConsentFeedback(targetSessionId);
     try {
       const response = await requestApi({
-        endpoint: `get-session-details/${session_id}`,
+        endpoint: `get-session-details/${targetSessionId}`,
         method: "POST",
       });
       if (response && response.success === true && response.data) {
         if (response.data.patient_type === "clinic_patient") {
           router.push(
-            session_id
-              ? `/back-to-agenda?session_id=${session_id}`
+            targetSessionId
+              ? `/back-to-agenda?session_id=${targetSessionId}`
               : "/back-to-agenda"
           );
           return;
@@ -593,14 +692,14 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         method: "POST",
         data: {
           therapy_session_id: String(effectiveSessionId),
-          service_id: String(service.id),
+          id: String(service.id),
         },
       });
 
       toast.dismiss("add-service");
       if (response && response.success === true) {
         toast.success(response.message || "Service added successfully.");
-        await fetchSessionDetails();
+        await fetchSessionDetails(effectiveSessionId);
       } else {
         toast.error(response?.message || "Failed to add service.");
       }
@@ -611,6 +710,71 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         err?.response?.data?.message || err?.message || "Error adding service"
       );
     }
+  };
+
+  const handleAddSelectedServices = async (
+    serviceIds: Array<string | number> = selectedAllServiceIds
+  ) => {
+    const effectiveSessionId =
+      session_id || sessionData?.id || sessionData?.therapy_session_id;
+
+    if (!effectiveSessionId) {
+      toast.error("Session ID not found.");
+      return;
+    }
+
+    if (serviceIds.length === 0 || isAddingSelectedServices) return;
+
+    setIsAddingSelectedServices(true);
+    toast.loading("Adding service...", { id: "add-services" });
+
+    const failedServiceIds: Array<string | number> = [];
+    let addedCount = 0;
+
+    for (const serviceId of serviceIds) {
+      try {
+        const response = await requestApi({
+          endpoint: "add-session-additional-services",
+          method: "POST",
+          data: {
+            therapy_session_id: String(effectiveSessionId),
+            service_id: String(serviceId),
+          },
+        });
+
+        if (response?.success === true) {
+          addedCount += 1;
+        } else {
+          failedServiceIds.push(serviceId);
+          console.error(
+            "Error adding selected service:",
+            response?.message || serviceId
+          );
+        }
+      } catch (err) {
+        failedServiceIds.push(serviceId);
+        console.error("Error adding selected service:", err);
+      }
+    }
+
+    await fetchSessionDetails(effectiveSessionId);
+    setSelectedAllServiceIds((selected) =>
+      selected.filter((id) =>
+        failedServiceIds.some((failedId) => String(failedId) === String(id))
+      )
+    );
+    toast.dismiss("add-services");
+
+    if (addedCount > 0) {
+      toast.success(
+        `${addedCount} service${addedCount === 1 ? "" : "s"} added successfully.`
+      );
+    }
+    if (failedServiceIds.length > 0) {
+      toast.error("Some services could not be added. Please try again.");
+    }
+
+    setIsAddingSelectedServices(false);
   };
 
   const handleRequestAdditionalPayment = async () => {
@@ -1037,6 +1201,86 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     }
   };
 
+  // const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  //   const file = e.target.files?.[0];
+  //   if (!file) return;
+
+  //   const targetSessionId =
+  //     session_id ||
+  //     sessionData?.therapy_session_id ||
+  //     sessionData?.id ||
+  //     initialSessionData?.id;
+
+  //   if (!targetSessionId) {
+  //     toast.error("Session ID is missing");
+  //     return;
+  //   }
+
+  //   setUploadingDoc(true);
+  //   try {
+  //     const formData = new FormData();
+  //     formData.append("session_id", String(targetSessionId));
+  //     formData.append("type", "therapist");
+  //     formData.append("document", file);
+
+  //     const response = await uploadMedia("upload-session-documents", formData);
+
+  //     if (response && response.status === "success") {
+  //       toast.success("Document uploaded successfully!");
+  //       const refreshRes = await requestApi({
+  //         endpoint: `get-session-details/${targetSessionId}`,
+  //         method: "POST",
+  //       });
+  //       if (refreshRes?.success && refreshRes?.data) {
+  //         setSessionData(refreshRes.data);
+  //       }
+  //     } else {
+  //       let errMsg = response?.message || "Failed to upload document.";
+  //       if (response?.data && typeof response.data === "object") {
+  //         const errList: string[] = [];
+  //         Object.values(response.data).forEach((val: any) => {
+  //           if (Array.isArray(val)) {
+  //             errList.push(...val);
+  //           } else if (typeof val === "string") {
+  //             errList.push(val);
+  //           }
+  //         });
+  //         if (errList.length > 0) {
+  //           errMsg = errList.join(" ");
+  //         }
+  //       }
+  //       toast.error(errMsg);
+  //     }
+  //   } catch (err: any) {
+  //     console.error("Error uploading document:", err);
+  //     let errMsg =
+  //       err?.response?.data?.message ||
+  //       err?.message ||
+  //       "Error uploading document";
+  //     if (
+  //       err?.response?.data?.data &&
+  //       typeof err.response.data.data === "object"
+  //     ) {
+  //       const errList: string[] = [];
+  //       Object.values(err.response.data.data).forEach((val: any) => {
+  //         if (Array.isArray(val)) {
+  //           errList.push(...val);
+  //         } else if (typeof val === "string") {
+  //           errList.push(val);
+  //         }
+  //       });
+  //       if (errList.length > 0) {
+  //         errMsg = errList.join(" ");
+  //       }
+  //     }
+  //     toast.error(errMsg);
+  //   } finally {
+  //     setUploadingDoc(false);
+  //     if (e.target) e.target.value = "";
+  //   }
+  // };
+
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1053,6 +1297,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     }
 
     setUploadingDoc(true);
+
     try {
       const formData = new FormData();
       formData.append("session_id", String(targetSessionId));
@@ -1061,60 +1306,64 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
       const response = await uploadMedia("upload-session-documents", formData);
 
-      if (response && response.status === "success") {
-        toast.success("Document uploaded successfully!");
-        const refreshRes = await requestApi({
-          endpoint: `get-session-details/${targetSessionId}`,
-          method: "POST",
-        });
-        if (refreshRes?.success && refreshRes?.data) {
-          setSessionData(refreshRes.data);
+      // Handle successful API responses
+      const isSuccess =
+        response?.success === true ||
+        response?.code === 200 ||
+        response?.status === "success";
+
+      if (isSuccess) {
+        toast.success(
+          response?.message || "Document uploaded successfully."
+        );
+
+        // Get uploaded document paths
+        const uploadedPaths = Array.isArray(response?.data)
+          ? response.data
+          : Array.isArray(response?.data?.data)
+            ? response.data.data
+            : [];
+
+        // Immediately update documents on screen
+        if (uploadedPaths.length > 0) {
+          setSessionData((prev: any) => ({
+            ...prev,
+            documents: {
+              ...(prev?.documents || {}),
+              shared_by_therapist: [
+                ...(Array.isArray(prev?.documents?.shared_by_therapist)
+                  ? prev.documents.shared_by_therapist
+                  : []),
+                ...uploadedPaths,
+              ],
+            },
+          }));
         }
+
       } else {
-        let errMsg = response?.message || "Failed to upload document.";
-        if (response?.data && typeof response.data === "object") {
-          const errList: string[] = [];
-          Object.values(response.data).forEach((val: any) => {
-            if (Array.isArray(val)) {
-              errList.push(...val);
-            } else if (typeof val === "string") {
-              errList.push(val);
-            }
-          });
-          if (errList.length > 0) {
-            errMsg = errList.join(" ");
-          }
-        }
-        toast.error(errMsg);
+        toast.error(
+          response?.message || "Failed to upload document."
+        );
       }
+
     } catch (err: any) {
       console.error("Error uploading document:", err);
-      let errMsg =
+
+      toast.error(
         err?.response?.data?.message ||
         err?.message ||
-        "Error uploading document";
-      if (
-        err?.response?.data?.data &&
-        typeof err.response.data.data === "object"
-      ) {
-        const errList: string[] = [];
-        Object.values(err.response.data.data).forEach((val: any) => {
-          if (Array.isArray(val)) {
-            errList.push(...val);
-          } else if (typeof val === "string") {
-            errList.push(val);
-          }
-        });
-        if (errList.length > 0) {
-          errMsg = errList.join(" ");
-        }
-      }
-      toast.error(errMsg);
+        "Error uploading document"
+      );
+
     } finally {
       setUploadingDoc(false);
-      if (e.target) e.target.value = "";
+
+      if (e.target) {
+        e.target.value = "";
+      }
     }
   };
+
 
   const handleSubmitNotes = async (type: "private" | "public") => {
     const notesText = type === "private" ? privateNotes : publicNotes;
@@ -1326,16 +1575,24 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     (typeof currentFeedback === "string" ? currentFeedback : "") ||
     "";
 
-  const paymentDetails = Array.isArray(sessionData?.payment_details)
-    ? sessionData.payment_details[0]
-    : sessionData?.payment_details;
-  const additionalServices =
-    Array.isArray(paymentDetails?.additional_services) &&
-      paymentDetails.additional_services.length > 0
-      ? paymentDetails.additional_services
-      : Array.isArray(sessionData?.additional_services)
-        ? sessionData.additional_services
-        : [];
+  const selectedServicesForDisplay = allServices.filter((service) =>
+    selectedAllServiceIds.some(
+      (selectedId) => String(selectedId) === String(service.id)
+    )
+  );
+  const displayedAdditionalServices = [
+    ...currentAdditionalServices,
+    ...selectedServicesForDisplay.filter(
+      (selectedService) =>
+        !currentAdditionalServices.some(
+          (service: any) =>
+            String(service.service_id ?? service.id) ===
+            String(selectedService.id) ||
+            String(service.service_name || service.name || "").toLowerCase() ===
+            selectedService.name.toLowerCase()
+        )
+    ),
+  ];
 
   return (
     <>
@@ -2259,19 +2516,22 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                 >
                   Added Services:
                 </span>
-                {Array.isArray(sessionData?.additional_services) &&
-                  sessionData.additional_services.length > 0 ? (
-                  sessionData.additional_services.map(
+                {displayedAdditionalServices.length > 0 ? (
+                  displayedAdditionalServices.map(
                     (srv: any, idx: number) => (
                       <div
-                        key={srv.id || idx}
+                        key={srv.id || srv.service_id || idx}
                         className="ony-summary-v2-selected-tag"
                         style={{ margin: 0 }}
                       >
                         <span className="ony-summary-v2-tag-text">
-                          {srv.service_name || srv.name}{" "}
-                          {srv.service_price
-                            ? `(${formatCurrencyValue(srv.service_price)})`
+                          {srv.service_name || srv.name || srv.title}{" "}
+                          {(srv.service_price ?? srv.price) !== undefined &&
+                            (srv.service_price ?? srv.price) !== null &&
+                            (srv.service_price ?? srv.price) !== ""
+                            ? `(${formatCurrencyValue(
+                              srv.service_price ?? srv.price
+                            )})`
                             : ""}
                         </span>
                       </div>
@@ -2279,7 +2539,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   )
                 ) : (
                   <span style={{ fontSize: "13px", color: "#888" }}>
-                    {sessionData?.service_name || "None"}
+                    None
                   </span>
                 )}
               </div>
@@ -2408,11 +2668,271 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                             color: "#888",
                           }}
                         >
-                          All available services added
+                          {isLoadingAllServices
+                            ? "Loading services..."
+                            : allServices.length > 0
+                              ? "All available services added"
+                              : "No services available"}
                         </div>
                       )}
                     </div>
                   )}
+                </div>
+
+                {isAdditionalPaymentRequested && (
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      color: "#8c7b83",
+                      marginTop: "6px",
+                      display: "block",
+                    }}
+                  >
+                    Additional payment has already been requested for this
+                    session. Services cannot be modified.
+                  </span>
+                )}
+              </div>
+
+              <div className="ony-summary-v2-input-block">
+                <label className="ony-summary-v2-field-label">
+                  All Services*
+                </label>
+
+                <div
+                  className="ony-summary-v2-select-box-wrapper"
+                  style={{
+                    position: "relative",
+                    cursor: isAdditionalPaymentRequested
+                      ? "not-allowed"
+                      : "pointer",
+                    backgroundColor: isAdditionalPaymentRequested
+                      ? "#f5f5f5"
+                      : undefined,
+                    opacity: isAdditionalPaymentRequested ? 0.7 : 1,
+                  }}
+                  aria-disabled={isAdditionalPaymentRequested}
+                  onClick={() => {
+                    if (!isAdditionalPaymentRequested) {
+                      setIsAllServicesDropdownOpen(
+                        !isAllServicesDropdownOpen
+                      );
+                    }
+                  }}
+                >
+                  <div className="ony-summary-v2-selected-tag">
+                    <span
+                      className="ony-summary-v2-tag-text"
+                      style={{
+                        color: isAdditionalPaymentRequested
+                          ? "#888"
+                          : undefined,
+                      }}
+                    >
+                      {selectedAllServiceIds.length > 0
+                        ? `${selectedAllServiceIds.length} selected`
+                        : "Select All Services"}
+                    </span>
+                    {selectedAllServiceIds.length > 0 &&
+                      !isAdditionalPaymentRequested && (
+                        <button
+                          type="button"
+                          className="ony-summary-v2-tag-close-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedAllServiceIds([]);
+                          }}
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                              fill="currentColor"
+                            />
+                          </svg>
+                        </button>
+                      )}
+                  </div>
+
+                  <div
+                    className="ony-summary-v2-dropdown-arrow"
+                    style={{
+                      opacity: isAdditionalPaymentRequested ? 0.4 : 1,
+                    }}
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                      <path d="M7 10l5 5 5-5H7z" fill="currentColor" />
+                    </svg>
+                  </div>
+
+                  {isAllServicesDropdownOpen &&
+                    !isAdditionalPaymentRequested && (
+                      <div
+                        style={{
+                          position: "absolute",
+                          top: "100%",
+                          left: 0,
+                          right: 0,
+                          backgroundColor: "#fff",
+                          border: "1px solid #ddd",
+                          borderRadius: "8px",
+                          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                          zIndex: 100,
+                          maxHeight: "260px",
+                          overflowY: "auto",
+                          marginTop: "4px",
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {availableAllServices.length > 0 ? (
+                          <>
+                            {availableAllServices.map((item) => {
+                              const isSelected =
+                                selectedAllServiceIds.some(
+                                  (id) => String(id) === String(item.id)
+                                );
+                              return (
+                                <label
+                                  key={item.id}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "8px",
+                                    padding: "10px 14px",
+                                    cursor: isAddingSelectedServices
+                                      ? "not-allowed"
+                                      : "pointer",
+                                    fontSize: "14px",
+                                    borderBottom: "1px solid #eee",
+                                    backgroundColor: isSelected
+                                      ? "#f0f4f8"
+                                      : "#fff",
+                                    color: "#333",
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    disabled={isAddingSelectedServices}
+                                    // onChange={() => {
+                                    //   if (isSelected) {
+                                    //     setSelectedAllServiceIds((selected) =>
+                                    //       selected.filter(
+                                    //         (id) =>
+                                    //           String(id) !== String(item.id)
+                                    //       )
+                                    //     );
+                                    //     return;
+                                    //   }
+
+                                    //   setSelectedAllServiceIds((selected) =>
+                                    //     selected.some(
+                                    //       (id) =>
+                                    //         String(id) === String(item.id)
+                                    //     )
+                                    //       ? selected
+                                    //       : [...selected, item.id]
+                                    //   );
+                                    //   void handleAddSelectedServices([
+                                    //     item.id,
+                                    //   ]);
+                                    // }}
+
+                                    onChange={() => {
+                                      if (isSelected) {
+                                        setSelectedAllServiceIds((selected) =>
+                                          selected.filter(
+                                            (id) => String(id) !== String(item.id)
+                                          )
+                                        );
+                                      } else {
+                                        setSelectedAllServiceIds((selected) =>
+                                          selected.some(
+                                            (id) => String(id) === String(item.id)
+                                          )
+                                            ? selected
+                                            : [...selected, item.id]
+                                        );
+                                      }
+                                    }}
+
+                                    style={{ accentColor: "#704f5a" }}
+                                  />
+                                  <span>
+                                    {item.name}
+                                    {item.service_price !== undefined &&
+                                      item.service_price !== null &&
+                                      item.service_price !== "" &&
+                                      ` (${formatCurrencyValue(
+                                        item.service_price
+                                      )})`}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                            <div
+                              style={{
+                                padding: "12px",
+                                borderTop: "1px solid #eee",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: "10px",
+                              }}
+                            >
+                              <span style={{ fontSize: "12px", color: "#666" }}>
+                                {selectedAllServiceIds.length} services selected
+                              </span>
+
+                              <button
+                                type="button"
+                                disabled={
+                                  selectedAllServiceIds.length === 0 ||
+                                  isAddingSelectedServices
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAddSelectedServices();
+                                }}
+                                style={{
+                                  background: "#6c2b3b",
+                                  color: "#fff",
+                                  border: "none",
+                                  borderRadius: "6px",
+                                  padding: "8px 14px",
+                                  cursor:
+                                    selectedAllServiceIds.length === 0 ||
+                                      isAddingSelectedServices
+                                      ? "not-allowed"
+                                      : "pointer",
+                                  opacity:
+                                    selectedAllServiceIds.length === 0 ||
+                                      isAddingSelectedServices
+                                      ? 0.6
+                                      : 1,
+                                }}
+                              >
+                                {isAddingSelectedServices
+                                  ? "Adding..."
+                                  : "Add Selected Services"}
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <div
+                            style={{
+                              padding: "10px 14px",
+                              fontSize: "13px",
+                              color: "#888",
+                            }}
+                          >
+                            All available services added
+                          </div>
+                        )}
+                      </div>
+                    )}
                 </div>
 
                 {isAdditionalPaymentRequested && (
@@ -3170,11 +3690,12 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     </span>
                   </div>
 
-                  {additionalServices.length > 0 && (
+                  {/* {currentAdditionalServices.length > 0 && ( */}
+                  {displayedAdditionalServices.length > 0 && (
                     <div className="pfd-data-row-align-start">
                       <div className="pfd-text-column">
-                        <span className="pfd-label-main">Service Added</span>
-                        {additionalServices.map((srv: any, idx: number) => (
+                        <span className="pfd-label-main">Additional Services</span>
+                        {/* {currentAdditionalServices.map((srv: any, idx: number) => (
                           <span
                             key={srv.id || srv.service_id || idx}
                             className="pfd-label-sub"
@@ -3182,13 +3703,22 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                           >
                             -1st {srv.service_name || srv.name} Session
                           </span>
+                        ))} */}
+                        {displayedAdditionalServices.map((srv: any, idx: number) => (
+                          <span
+                            key={srv.id || srv.service_id || idx}
+                            className="pfd-label-sub"
+                            style={{ display: "block" }}
+                          >
+                            {srv.service_name || srv.name} Session
+                          </span>
                         ))}
                       </div>
                       <div
                         className="pfd-value-column"
                         style={{ textAlign: "right" }}
                       >
-                        {additionalServices.map((srv: any, idx: number) => (
+                        {/* {currentAdditionalServices.map((srv: any, idx: number) => (
                           <span
                             key={srv.id || srv.service_id || idx}
                             className="pfd-value-text"
@@ -3196,7 +3726,20 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                           >
                             +
                             {formatCurrencyValue(
-                              srv.service_price || srv.price || 0
+                              srv.service_price ?? srv.price ?? 0
+                            )}
+                          </span>
+                        ))} */}
+
+                        {displayedAdditionalServices.map((srv: any, idx: number) => (
+                          <span
+                            key={srv.id || srv.service_id || idx}
+                            className="pfd-value-text"
+                            style={{ display: "block" }}
+                          >
+                            +
+                            {formatCurrencyValue(
+                              srv.service_price ?? srv.price ?? 0
                             )}
                           </span>
                         ))}
