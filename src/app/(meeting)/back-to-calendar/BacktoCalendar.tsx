@@ -1296,7 +1296,7 @@ const BacktoCalendarContent = () => {
                       overflowY: "auto",
                     }}
                   >
-                    {transcript || "Bolna shuru karein..."}
+                    {transcript || "Please Start Speaking...."}
                   </p>
                 </div>
               )}

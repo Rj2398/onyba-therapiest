@@ -443,14 +443,14 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       if (localAudioSourceRef.current) {
         try {
           localAudioSourceRef.current.disconnect();
-        } catch (e) {}
+        } catch (e) { }
         localAudioSourceRef.current = null;
       }
 
       remoteAudioSourcesRef.current.forEach((source) => {
         try {
           source.disconnect();
-        } catch (e) {}
+        } catch (e) { }
       });
       remoteAudioSourcesRef.current.clear();
 
@@ -458,7 +458,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         try {
           audioEl.pause();
           audioEl.srcObject = null;
-        } catch (e) {}
+        } catch (e) { }
       });
       remoteAudioElementsRef.current.clear();
       connectedRemoteAudioIdsRef.current.clear();
@@ -481,7 +481,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       mixAudioContextRef.current = null;
       mixDestinationRef.current = null;
       if (context && context.state !== "closed") {
-        void context.close().catch(() => {});
+        void context.close().catch(() => { });
       }
     } catch (err) {
       console.error("Audio mix cleanup failed:", err);
@@ -494,7 +494,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     if (!audioCtx || !destination || audioCtx.state === "closed") return;
 
     if (audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
+      audioCtx.resume().catch(() => { });
     }
 
     users.forEach((user) => {
@@ -510,7 +510,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           hiddenSink.srcObject = remoteStream;
           hiddenSink.muted = true;
           hiddenSink.autoplay = true;
-          void hiddenSink.play().catch(() => {});
+          void hiddenSink.play().catch(() => { });
           remoteAudioElementsRef.current.set(trackKey, hiddenSink);
 
           const remoteSource = audioCtx.createMediaStreamSource(remoteStream);
@@ -592,7 +592,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           if (AudioCtx) {
             const audioCtx = new AudioCtx();
             if (audioCtx.state === "suspended") {
-              await audioCtx.resume().catch(() => {});
+              await audioCtx.resume().catch(() => { });
             }
             const destination = audioCtx.createMediaStreamDestination();
             const localSource = audioCtx.createMediaStreamSource(localStream);
@@ -723,7 +723,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   useEffect(() => {
     const resumeCtx = () => {
       if (mixAudioContextRef.current?.state === "suspended") {
-        mixAudioContextRef.current.resume().catch(() => {});
+        mixAudioContextRef.current.resume().catch(() => { });
       }
     };
     window.addEventListener("pointerdown", resumeCtx);
@@ -1478,7 +1478,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     const formData = new FormData();
     formData.append("therapy_session_id", String(sessionId));
     formData.append("session_recording_url", audioFile);
-    formData.append("session_recording_text", textToSend);
+    // formData.append("session_recording_text", textToSend);
     formData.append("transcript", textToSend);
 
     let authToken: string | undefined;
@@ -1957,7 +1957,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
       // Exit browser fullscreen if active so Close Session modal is always visible
       if (typeof document !== "undefined" && document.fullscreenElement) {
-        await document.exitFullscreen().catch(() => {});
+        await document.exitFullscreen().catch(() => { });
         setIsVideoZoomed(false);
       }
 
@@ -2028,7 +2028,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         window.dispatchEvent(
           new CustomEvent("callJoinedUpdated", { detail: null })
         );
-      } catch (e) {}
+      } catch (e) { }
 
       hasTriggeredEndRef.current = true;
       setIsCallEnded(true);
@@ -2754,118 +2754,118 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
           {/* Action Control Dock */}
           {!isCallEndedView && (
-          <div className="ps-session-video-controls-dock">
-            <button className="ps-session-dock-btn" onClick={toggleMic}>
-              <div
-                className="ps-session-dock-icon-circle"
-                style={{
-                  backgroundColor: !micActive ? "#ff4d4f" : undefined,
-                  color: !micActive ? "#fff" : undefined,
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
+            <div className="ps-session-video-controls-dock">
+              <button className="ps-session-dock-btn" onClick={toggleMic}>
+                <div
+                  className="ps-session-dock-icon-circle"
+                  style={{
+                    backgroundColor: !micActive ? "#ff4d4f" : undefined,
+                    color: !micActive ? "#fff" : undefined,
+                  }}
                 >
-                  {micActive ? (
-                    <>
-                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                      <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 19v4M8 23h8" />
-                    </>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    {micActive ? (
+                      <>
+                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                        <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 19v4M8 23h8" />
+                      </>
+                    ) : (
+                      <>
+                        <line x1="1" y1="1" x2="23" y2="23"></line>
+                        <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
+                      </>
+                    )}
+                  </svg>
+                </div>
+                {micActive ? "Mute" : "Unmute"}
+              </button>
+
+              <button className="ps-session-dock-btn" onClick={toggleCamera}>
+                <div
+                  className="ps-session-dock-icon-circle"
+                  style={{
+                    backgroundColor: !cameraActive ? "#ff4d4f" : undefined,
+                    color: !cameraActive ? "#fff" : undefined,
+                  }}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path d="M23 7a2 2 0 0 0-2.45-1.45L16 7V5a2 2 0 0 0-2-2H2a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2l4.55 1.45A2 2 0 0 0 23 17V7z" />
+                  </svg>
+                </div>
+                {cameraActive ? "Camera Off" : "Camera On"}
+              </button>
+
+              <button
+                type="button"
+                className="ps-session-dock-btn"
+                onClick={toggleZoomScreen}
+                title={
+                  isVideoZoomed ? "Small Screen (Exit Zoom)" : "Zoom Full Screen"
+                }
+              >
+                <div
+                  className="ps-session-dock-icon-circle"
+                  style={{
+                    backgroundColor: isVideoZoomed ? "#603741" : undefined,
+                    color: isVideoZoomed ? "#fff" : undefined,
+                  }}
+                >
+                  {isVideoZoomed ? (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ width: "20px", height: "20px" }}
+                    >
+                      <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                    </svg>
                   ) : (
-                    <>
-                      <line x1="1" y1="1" x2="23" y2="23"></line>
-                      <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
-                    </>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ width: "20px", height: "20px" }}
+                    >
+                      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                    </svg>
                   )}
-                </svg>
-              </div>
-              {micActive ? "Mute" : "Unmute"}
-            </button>
+                </div>
+                {isVideoZoomed ? "Small Screen" : "Zoom Screen"}
+              </button>
 
-            <button className="ps-session-dock-btn" onClick={toggleCamera}>
-              <div
-                className="ps-session-dock-icon-circle"
-                style={{
-                  backgroundColor: !cameraActive ? "#ff4d4f" : undefined,
-                  color: !cameraActive ? "#fff" : undefined,
-                }}
+              <button
+                type="button"
+                className="ps-session-dock-btn ps-session-dock-btn-end"
+                onClick={handleVideoEndCallClick}
+                disabled={isEndingVideoCall}
+                style={
+                  isEndingVideoCall
+                    ? { opacity: 0.6, cursor: "not-allowed" }
+                    : undefined
+                }
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M23 7a2 2 0 0 0-2.45-1.45L16 7V5a2 2 0 0 0-2-2H2a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2l4.55 1.45A2 2 0 0 0 23 17V7z" />
-                </svg>
-              </div>
-              {cameraActive ? "Camera Off" : "Camera On"}
-            </button>
-
-            <button
-              type="button"
-              className="ps-session-dock-btn"
-              onClick={toggleZoomScreen}
-              title={
-                isVideoZoomed ? "Small Screen (Exit Zoom)" : "Zoom Full Screen"
-              }
-            >
-              <div
-                className="ps-session-dock-icon-circle"
-                style={{
-                  backgroundColor: isVideoZoomed ? "#603741" : undefined,
-                  color: isVideoZoomed ? "#fff" : undefined,
-                }}
-              >
-                {isVideoZoomed ? (
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{ width: "20px", height: "20px" }}
-                  >
-                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-                  </svg>
-                ) : (
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{ width: "20px", height: "20px" }}
-                  >
-                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                  </svg>
-                )}
-              </div>
-              {isVideoZoomed ? "Small Screen" : "Zoom Screen"}
-            </button>
-
-            <button
-              type="button"
-              className="ps-session-dock-btn ps-session-dock-btn-end"
-              onClick={handleVideoEndCallClick}
-              disabled={isEndingVideoCall}
-              style={
-                isEndingVideoCall
-                  ? { opacity: 0.6, cursor: "not-allowed" }
-                  : undefined
-              }
-            >
-              <div className="ps-session-dock-icon-circle">
-                <img src="/images/endCallicon.png" alt="endCallicon" />
-              </div>
-              {isEndingVideoCall ? "Ending..." : "End Call"}
-            </button>
-          </div>
+                <div className="ps-session-dock-icon-circle">
+                  <img src="/images/endCallicon.png" alt="endCallicon" />
+                </div>
+                {isEndingVideoCall ? "Ending..." : "End Call"}
+              </button>
+            </div>
           )}
         </div>
 
@@ -2877,10 +2877,10 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           style={
             isCallEndedView
               ? {
-                  pointerEvents: "none",
-                  opacity: 0.5,
-                  userSelect: "none",
-                }
+                pointerEvents: "none",
+                opacity: 0.5,
+                userSelect: "none",
+              }
               : undefined
           }
         >
@@ -3709,8 +3709,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                       </div>
                       <svg
                         className={`ps-session-status-icon-right ${isPatientMicOn
-                            ? "ps-session-mic-on"
-                            : "ps-session-mic-off"
+                          ? "ps-session-mic-on"
+                          : "ps-session-mic-off"
                           }`}
                         viewBox="0 0 24 24"
                         fill="none"
@@ -3754,8 +3754,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                       </div>
                       <svg
                         className={`ps-session-status-icon-right ${user.hasAudio
-                            ? "ps-session-mic-on"
-                            : "ps-session-mic-off"
+                          ? "ps-session-mic-on"
+                          : "ps-session-mic-off"
                           }`}
                         viewBox="0 0 24 24"
                         fill="none"
