@@ -200,7 +200,27 @@ const EndSession: React.FC<EndSessionProps> = ({
           }
         }
 
-        // 4. Call session-end API
+        // 4. Update Firebase status (if not updated yet) and call session-end API
+        if (alreadyEndedByCall) {
+          try {
+            const callDocRef = doc(
+              db,
+              "video_session_calls",
+              String(effectiveSessionId)
+            );
+            await setDoc(
+              callDocRef,
+              {
+                status: "ended",
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          } catch (firebaseErr) {
+            console.error("Firebase update ended error:", firebaseErr);
+          }
+        }
+
         const res = await requestApi({
           endpoint: "session-end",
           method: "POST",

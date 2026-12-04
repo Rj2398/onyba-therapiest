@@ -351,6 +351,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const sessionRef = useRef<DocumentReference | null>(null);
   const hasTriggeredEndRef = useRef(false);
   const isEndingCallRef = useRef(false);
+  const suppressOnEndCallRedirectRef = useRef(false);
 
   useEffect(() => {
     if (!activeSessionId) {
@@ -397,6 +398,9 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
         if (status === "ended") {
           setCallStatus("ended");
+          if (suppressOnEndCallRedirectRef.current) {
+            return;
+          }
           setIsCallEnded(true);
           setIsEndingCall(false);
           isEndingCallRef.current = true;
@@ -1368,15 +1372,17 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       }
 
       if (sessionId) {
-        const callDocRef = doc(db, "video_session_calls", String(sessionId));
-        await setDoc(
-          callDocRef,
-          {
-            status: "ended",
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
+        suppressOnEndCallRedirectRef.current = true;
+        try {
+          const callDocRef = doc(db, "video_session_calls", String(sessionId));
+          await setDoc(
+            callDocRef,
+            { status: "ended", updatedAt: serverTimestamp() },
+            { merge: true }
+          );
+        } catch (firebaseErr) {
+          console.error("Leave End Call -> Firebase status update error:", firebaseErr);
+        }
 
         const payload = {
           therapy_session_id: String(sessionId),
@@ -1397,34 +1403,12 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
               isFormData: false,
             }),
           ]);
-
-          await requestApi({
-            endpoint: "session-end",
-            method: "POST",
-            data: payload,
-            isFormData: false,
-          });
         } catch (endApiErr) {
-          console.error("Error calling end-session APIs on leave:", endApiErr);
+          console.error("Error calling end-call APIs on leave:", endApiErr);
         }
       }
 
-      hasTriggeredEndRef.current = true;
-      setCallStatus("ended");
-      setIsCallEnded(true);
-
-      try {
-        if (sessionId) {
-          localStorage.removeItem(`call_joined_${sessionId}`);
-        }
-        window.dispatchEvent(
-          new CustomEvent("callJoinedUpdated", { detail: null })
-        );
-        sessionStorage.removeItem("start_session_data");
-      } catch (storageError) {
-        console.warn("Could not clear local call data:", storageError);
-      }
-
+      // Stop local Agora mic/camera tracks
       try {
         if (localMicrophoneTrack) {
           localMicrophoneTrack.stop();
@@ -1438,22 +1422,30 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         console.warn("Error stopping local Agora tracks:", trackError);
       }
 
+      // Stay on same screen, show Call Ended UI, disable right-side forms, and enable End Session button
+      setCallStatus("ended");
+      setIsCallEndedView(true);
+      if (typeof window !== "undefined") {
+        (window as any).__onybaCallAlreadyEnded = true;
+        window.dispatchEvent(
+          new CustomEvent("therapistEndCallCompleted", {
+            detail: { ended: true },
+          })
+        );
+        window.dispatchEvent(
+          new CustomEvent("sessionFormLocked", { detail: { locked: true } })
+        );
+      }
+
+      pendingDestinationRef.current = null;
       setShowLeavePopup(false);
       setIsEndingCall(false);
-      toast.success("Session ended successfully.");
-
-      const targetDest = pendingDestinationRef.current || "/dashboard";
-      pendingDestinationRef.current = null;
-      if (targetDest === "back") {
-        router.back();
-      } else {
-        router.replace(targetDest);
-      }
+      toast.success("Call ended. Click End Session when ready.");
     } catch (error) {
-      console.error("Error during leave and end session:", error);
+      console.error("Error during end call:", error);
       isEndingCallRef.current = false;
       setIsEndingCall(false);
-      toast.error("Could not end the session. Please try again.");
+      toast.error("Could not end the call. Please try again.");
     }
   };
 
@@ -1734,6 +1726,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         console.log("End Call -> therapist-end-call result:", endCallResult);
         console.log("End Call -> therapist-refresh-token result:", refreshResult);
 
+        suppressOnEndCallRedirectRef.current = true;
         try {
           const callDocRef = doc(db, "video_session_calls", String(sessionId));
           await setDoc(
@@ -1778,6 +1771,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
       }
 
       // 3. Open "Are you sure you want to close the session?" modal
+      console.log("End Call -> opening Close Session modal");
       setShowCloseSessionModal(true);
     } catch (err: any) {
       console.error("Error in End Call sequence:", err);
@@ -1814,6 +1808,17 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     setIsClosingSessionYes(true);
     try {
       if (sessionId) {
+        try {
+          const callDocRef = doc(db, "video_session_calls", String(sessionId));
+          await setDoc(
+            callDocRef,
+            { status: "ended", updatedAt: serverTimestamp() },
+            { merge: true }
+          );
+        } catch (firebaseErr) {
+          console.error("Close Session Yes -> Firebase status update error:", firebaseErr);
+        }
+
         await requestApi({
           endpoint: "session-end",
           method: "POST",
@@ -3616,6 +3621,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             width: "100vw",
             height: "100vh",
             backgroundColor: "rgba(0, 0, 0, 0.65)",
+            opacity: 1,
             zIndex: 999999,
           }}
           aria-modal="true"
@@ -3648,12 +3654,16 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                   Do you want to end this session and return to the dashboard?
                 </p>
 
-                <div className="onyba-end-actions">
+                <div
+                  className="onyba-end-actions-row"
+                  style={{ marginTop: "20px", gap: "14px" }}
+                >
                   <button
                     type="button"
                     className="onyba-end-btn-cancel"
                     onClick={handleCloseSessionNo}
                     disabled={isClosingSessionYes}
+                    style={{ minWidth: "130px", padding: "10px 24px" }}
                   >
                     No
                   </button>
@@ -3662,6 +3672,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                     className="onyba-end-btn-confirm"
                     onClick={handleCloseSessionYes}
                     disabled={isClosingSessionYes}
+                    style={{ minWidth: "130px", padding: "10px 24px" }}
                   >
                     {isClosingSessionYes ? "Closing..." : "Yes"}
                   </button>
@@ -3686,6 +3697,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             width: "100vw",
             height: "100vh",
             backgroundColor: "rgba(0, 0, 0, 0.65)",
+            opacity: 1,
             zIndex: 999999,
           }}
           aria-modal="true"
@@ -3708,13 +3720,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                   <img src="/images/call-cut.svg" alt="End Call" />
                 </div>
 
-                <h5 className="onyba-end-title">End Session & Leave?</h5>
+                <h5 className="onyba-end-title">End Call?</h5>
 
                 <p className="onyba-end-desc">
-                  You are currently in an active session with the patient.
+                  You are currently in an active call with the patient.
                   <br />
-                  Leaving this page will end the session and save your
-                  recording.
+                  Ending the call will save your recording and enable End
+                  Session.
                 </p>
 
                 <div className="onyba-end-info-panel">
@@ -3722,7 +3734,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                     <span className="onyba-end-check-icon">
                       <img src="/images/check-icon-popup.svg" alt="" />
                     </span>
-                    <p>Session call will be ended</p>
+                    <p>Video call will be ended</p>
                   </div>
                   <div className="onyba-end-log-row">
                     <span className="onyba-end-check-icon">
@@ -3734,7 +3746,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                     <span className="onyba-end-check-icon">
                       <img src="/images/check-icon-popup.svg" alt="" />
                     </span>
-                    <p>You will be redirected safely</p>
+                    <p>End Session button will be enabled</p>
                   </div>
                 </div>
 
@@ -3753,7 +3765,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                     onClick={handleConfirmLeaveAndEndSession}
                     disabled={isEndingCall}
                   >
-                    {isEndingCall ? "Ending Session..." : "Yes, End Session"}
+                    {isEndingCall ? "Ending Call..." : "Yes, End Call"}
                   </button>
                 </div>
               </div>
