@@ -364,6 +364,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const hasTriggeredEndRef = useRef(false);
   const isEndingCallRef = useRef(false);
   const suppressOnEndCallRedirectRef = useRef(false);
+  const skipBeforeUnloadRef = useRef(false);
 
   useEffect(() => {
     if (!activeSessionId) {
@@ -1731,7 +1732,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     window.addEventListener("popstate", handlePopState);
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!isCallActive) return;
+      if (!isCallActive || skipBeforeUnloadRef.current) return;
       e.preventDefault();
       e.returnValue = "";
     };
@@ -2030,11 +2031,17 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         );
       } catch (e) { }
 
+      skipBeforeUnloadRef.current = true;
+      suppressOnEndCallRedirectRef.current = true;
       hasTriggeredEndRef.current = true;
       setIsCallEnded(true);
       setShowCloseSessionModal(false);
       setIsClosingSessionYes(false);
-      router.replace("/dashboard");
+      if (typeof window !== "undefined") {
+        window.location.replace("/dashboard");
+      } else {
+        router.replace("/dashboard");
+      }
     }
   }, [
     isClosingSessionYes,
