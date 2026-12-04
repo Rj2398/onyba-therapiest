@@ -83,14 +83,13 @@ const EarningReport = () => {
     fetchEarningCards();
   }, []);
 
-  const fileInputRef = useRef(null);
-
-  const uploadExcel = () => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadExcel = (): void => {
     fileInputRef.current?.click();
   };
 
 
-  const handleExcelChange = async (e) => {
+  const handleExcelChange = async (e: any) => {
     const file = e.target.files?.[0];
 
     if (!file) return;
@@ -886,8 +885,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Credit Card"
-                            ? "active-filter"
-                            : ""
+                          ? "active-filter"
+                          : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -914,8 +913,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Bank Transfer"
-                            ? "active-filter"
-                            : ""
+                          ? "active-filter"
+                          : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -929,8 +928,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "TPV Virtual (QR)"
-                            ? "active-filter"
-                            : ""
+                          ? "active-filter"
+                          : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -985,8 +984,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${statusFilter === "Partially Paid"
-                            ? "active-filter"
-                            : ""
+                          ? "active-filter"
+                          : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -1044,8 +1043,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "In-person"
-                            ? "active-filter"
-                            : ""
+                          ? "active-filter"
+                          : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -1142,8 +1141,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Coaching"
-                            ? "active-filter"
-                            : ""
+                          ? "active-filter"
+                          : ""
                           }`}
                         href="#"
                         onClick={(e) => {
