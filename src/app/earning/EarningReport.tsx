@@ -1,9 +1,11 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import earningData from "@/src/data/earningData.json";
 import Pagination from "@/src/component/common/Pagintion";
 import { requestApi } from "@/src/utils/api";
 import { formatCurrency as formatBaseCurrency } from "@/src/config";
+import { Base_image_url } from "@/src/config";
+import { formatDate as dateFormat } from "@/src/utils/dateFormat";
 import toast from "react-hot-toast";
 
 import DateRangePicker from "@/src/component/DateRangePicker";
@@ -51,6 +53,7 @@ const EarningReport = () => {
   // get-earning-cards API states
   const [earningCards, setEarningCards] = useState<any>(null);
   const [isLoadingCards, setIsLoadingCards] = useState<boolean>(true);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
 
   useEffect(() => {
     const fetchEarningCards = async () => {
@@ -79,6 +82,92 @@ const EarningReport = () => {
 
     fetchEarningCards();
   }, []);
+
+  const fileInputRef = useRef(null);
+
+  const uploadExcel = () => {
+    fileInputRef.current?.click();
+  };
+
+
+  const handleExcelChange = async (e) => {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    try {
+      setIsUploading(true);
+
+      const formData = new FormData();
+      formData.append("excel_sheet", file);
+
+      const response = await requestApi({
+
+        endpoint: "/upload-monthly-bill-csv",
+        method: "POST",
+        data: formData,
+      }
+      );
+
+      console.log("Excel uploaded successfully:", response.data);
+
+    } catch (error) {
+      console.error("Excel upload failed:", error);
+    } finally {
+      setIsUploading(false);
+      e.target.value = "";
+    }
+  };
+
+
+
+
+
+  const generateInvoice = async (patientId: string) => {
+    const newTab = window.open("about:blank", "_blank");
+
+    try {
+      const response = await requestApi({
+        endpoint: "/generate-patient-invoice",
+        method: "POST",
+        data: { patient_id: patientId },
+      });
+
+      console.log("FULL INVOICE RESPONSE:", response);
+
+      // Handle different response structures
+      const invoiceData =
+        response?.data?.data ||
+        response?.data ||
+        response;
+
+      console.log("INVOICE DATA:", invoiceData);
+
+      const invoiceUrl = invoiceData?.invoice_url;
+
+      if (!invoiceUrl) {
+        newTab?.close();
+        toast.error("Invoice URL not found.");
+        return;
+      }
+
+      const fullInvoiceUrl = `${Base_image_url}${invoiceUrl}`;
+
+      if (newTab) {
+        newTab.location.replace(fullInvoiceUrl);
+      } else {
+        window.open(fullInvoiceUrl, "_blank");
+      }
+
+    } catch (error) {
+      newTab?.close();
+      console.error("Error generating invoice:", error);
+      toast.error("Failed to generate invoice. Please try again.");
+    }
+  };
+
+
+
 
   // get-earning API states
   const [ledgerList, setLedgerList] = useState<any[]>([]);
@@ -281,7 +370,7 @@ const EarningReport = () => {
         response &&
         (response.success || response.code === 200 || response.status)
       ) {
-        const resData = response.data;
+        const resData = response.data?.invoices;
         const items = Array.isArray(resData?.data)
           ? resData.data
           : Array.isArray(resData)
@@ -797,8 +886,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Credit Card"
-                          ? "active-filter"
-                          : ""
+                            ? "active-filter"
+                            : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -825,8 +914,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "Bank Transfer"
-                          ? "active-filter"
-                          : ""
+                            ? "active-filter"
+                            : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -840,8 +929,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${paymentTypeFilter === "TPV Virtual (QR)"
-                          ? "active-filter"
-                          : ""
+                            ? "active-filter"
+                            : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -896,8 +985,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${statusFilter === "Partially Paid"
-                          ? "active-filter"
-                          : ""
+                            ? "active-filter"
+                            : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -955,8 +1044,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${sessionModeFilter === "In-person"
-                          ? "active-filter"
-                          : ""
+                            ? "active-filter"
+                            : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -1053,8 +1142,8 @@ const EarningReport = () => {
                     <li>
                       <a
                         className={`dropdown-item dbt4-bs-item ${sessionTypeFilter === "Coaching"
-                          ? "active-filter"
-                          : ""
+                            ? "active-filter"
+                            : ""
                           }`}
                         href="#"
                         onClick={(e) => {
@@ -1196,11 +1285,9 @@ const EarningReport = () => {
                         session.type ||
                         "Adult";
                       const sessionTime =
-                        session.time ||
-                        session.session_time ||
-                        (session.start_time && session.end_time
-                          ? `${session.start_time} - ${session.end_time}`
-                          : session.start_time) ||
+                        (session.session_start_time && session.session_end_time
+                          ? `${session.session_start_time} - ${session.session_end_time}`
+                          : session.session_start_time) ||
                         "";
                       const sessionDate =
                         session.date ||
@@ -1232,12 +1319,12 @@ const EarningReport = () => {
                         .toLowerCase()
                         .replace(/\s+/g, "-");
                       const paymentType =
-                        session.payment_type || session.paymentType || "—";
+                        session.payment_method || "—";
                       const rawStatus =
-                        session.patient_paid ??
-                        session.patientPaid ??
-                        session.amount ??
-                        session.paid_amount ??
+                        // session.patient_paid ??
+                        // session.patientPaid ??
+                        // session.amount ??
+                        // session.paid_amount ??
                         session.status ??
                         "—";
                       const paymentStatus =
@@ -1248,6 +1335,8 @@ const EarningReport = () => {
                           : typeof rawStatus === "string"
                             ? rawStatus.replace(/\$/g, "€")
                             : rawStatus;
+
+                      const paymentAmount = session.amount ?? "-";
                       const patientId = session.patient_id || session.id;
                       const invoiceUrl =
                         session.invoice_url ||
@@ -1289,12 +1378,12 @@ const EarningReport = () => {
                             </div>
                           </td>
                           <td>
-                            <span className="dbt-day">{sessionType}</span>
+                            <span className="dbt-day">{sessionType} Session</span>
                             {sessionTime && (
                               <span className="dbt-subtext">{sessionTime}</span>
                             )}
                             {sessionDate && (
-                              <span className="dbt-subtext">{sessionDate}</span>
+                              <span className="dbt-subtext">{dateFormat(sessionDate)}</span>
                             )}
                           </td>
                           <td>
@@ -1305,8 +1394,30 @@ const EarningReport = () => {
                               {modeLabel}
                             </span>
                           </td>
-                          <td className="dbt4-regular-cell">{paymentType}</td>
-                          <td>{paymentStatus}</td>
+                          <td className="dbt4-regular-cell">{paymentType.charAt(0).toUpperCase() + paymentType.slice(1)}</td>
+                          {/* <td className="dbt4-regular-cell">{paymentStatus.charAt(0).toUpperCase() + paymentStatus.slice(1)}</td> */}
+                          <td className="dbt4-regular-cell">
+                            <span
+                              // className={`payment-status-badge ${
+                              //   paymentStatus?.toLowerCase() === "paid"
+                              //     ? "paid"
+                              //     : paymentStatus?.toLowerCase() === "partially paid"
+                              //     ? "partially-paid"
+                              //     :paymentStatus?.toLowerCase() === "pending"
+                              //     ? "pending"
+                              //     : ""
+                              // }`}
+                              // <span
+                              className={`status ${String(paymentStatus)
+                                .toLowerCase()
+                                .replace(/\s+/g, "-")}`}
+                            >
+
+                              {/* {paymentStatus.charAt(0).toUpperCase() + paymentStatus.slice(1)} */}
+                              {paymentAmount !== "-" ? formatCurrency(paymentAmount, "€0") : paymentStatus.charAt(0).toUpperCase() + paymentStatus.slice(1)}
+
+                            </span>
+                          </td>
                           <td>
                             <Link
                               href={`/patient-profile${patientId ? `?id=${patientId}` : ""
@@ -1317,16 +1428,29 @@ const EarningReport = () => {
                             </Link>
                           </td>
                           <td>
-                            {invoiceUrl ? (
-                              <a
-                                href={invoiceUrl}
+                            {/* {invoiceUrl ? ( */}
+                            {/* <a
+                                 onClick={()=>generateInvoice(patientId)}
+                                // href={ `${Base_image_url}${invoiceUrl}` }
+                                href="#"
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="earnig-view-btn"
                               >
                                 View
-                              </a>
-                            ) : (
+                              </a> */}
+
+                            <a
+                              href="#"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                generateInvoice(patientId);
+                              }}
+                              className="earnig-view-btn"
+                            >
+                              View
+                            </a>
+                            {/* ) : (
                               <button
                                 type="button"
                                 className="earnig-view-btn"
@@ -1344,7 +1468,7 @@ const EarningReport = () => {
                               >
                                 View
                               </button>
-                            )}
+                            )} */}
                           </td>
                         </tr>
                       );
@@ -1379,8 +1503,47 @@ const EarningReport = () => {
                     borderRadius: "25px",
                   }}
                 >
-                  <img src="/images/upload-excel.png" alt="" />
+
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    accept=".xlsx,.xls,.csv"
+                    style={{ display: "none" }}
+                    onChange={handleExcelChange}
+                  />
+
+                  <img
+                    onClick={uploadExcel}
+                    src="/images/upload-excel.png"
+                    alt="Upload Excel"
+                    style={{ cursor: "pointer" }}
+                  />
+                  {/* <img   onClick={()=>uploadExcel()} src="/images/upload-excel.png" alt="" /> */}
+                  {/* <img src="/images/view-excel.png" alt="" /> */}
+
                 </div>
+
+                {/* <button
+                type="button"
+                className="mbs-action-btn"
+                // onClick={handleSubmitMonthlyBill}
+                // disabled={
+                //   isSubmittingBill ||
+                //   Boolean(monthlyBillSummaryData?.is_invoice_submitted) ||
+                //   Number(mbTotalAmount) <= 0
+                // }
+              >
+                Download Sample
+              </button> */}
+
+                <button
+                  type="button"
+                  className="mbs-action-btn"
+                  onClick={() => window.open("/monthly_bill_blank_template.csv", "_blank")}
+                >
+                  Download Sample
+                </button>
+
               </div>
               <button
                 type="button"
@@ -1590,7 +1753,7 @@ const EarningReport = () => {
                     <th className="dbt3-th-cell dbt4-th-phone">Net Earnings</th>
                     <th className="dbt3-th-cell dbt4-th-last-session">Bonus</th>
                     <th className="dbt3-th-cell dbt4-th-next-session">
-                      Date & Time
+                      Paid At / Date
                     </th>
                     <th className="dbt3-th-cell dbt4-th-total">Status</th>
                     <th className="dbt3-th-cell dbt4-th-status">Invoice</th>
@@ -1628,7 +1791,7 @@ const EarningReport = () => {
                       const invoiceNo =
                         remun.invoice_no || remun.invoiceNo || `INV-${idx + 1}`;
                       const dateTime =
-                        remun.date_time || remun.dateRange || remun.date || "-";
+                        dateFormat(remun.date_time || remun.dateRange || remun.date || "-");
                       const sessions = remun.sessions ?? 0;
                       const totalAmount = formatCurrency(
                         remun.total_amount ?? remun.totalAmount,
@@ -1649,18 +1812,15 @@ const EarningReport = () => {
                       );
                       const bonus = formatCurrency(remun.bonus, "€0");
                       const paidAtOrDate =
-                        remun.paid_at || remun.date_time || remun.date || "-";
-                      const status = remun.status || "Pending";
-                      const invoiceUrl =
-                        remun.invoice_url ||
-                        remun.file_url ||
-                        remun.invoice ||
-                        "/invoices/dummy-invoice.pdf";
+                        remun.paid_at || "-";
+                      const status = remun.status || "-";
+                      const invoiceUrl = remun.invoice_path;
 
                       return (
                         <tr className="dbt-table-row" key={remun.id || idx}>
                           <td className="dbt4-pad-left dbt4-sno-text">
-                            {invoiceNo}
+                            {/* {invoiceNo} */}
+                            {invoiceNo?.replace(/\.pdf$/i, "")}
                           </td>
                           <td>{dateTime}</td>
                           <td>{sessions}</td>
@@ -1679,12 +1839,27 @@ const EarningReport = () => {
                               {status}
                             </span>
                           </td>
-                          <td>
+                          {/* <td>
                             <a
                               href={invoiceUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="earnig-view-btn"
+                            >
+                              View
+                            </a>
+                          </td> */}
+
+                          <td>
+                            <a
+                              href={`${Base_image_url}${invoiceUrl}` || undefined}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`earnig-view-btn ${!invoiceUrl ? "disabled" : ""}`}
+                              onClick={(e) => {
+                                if (!invoiceUrl) e.preventDefault();
+                              }}
+                              aria-disabled={!invoiceUrl}
                             >
                               View
                             </a>
