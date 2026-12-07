@@ -42,12 +42,12 @@ function resolveSwNotificationUrl(data = {}) {
     const sessionId = data.therapy_session_id;
     const patientId = data.patient_id;
 
-    if ((type === "patient_waiting" || type === "session_starting_soon" || type === "t-20" || type === "t-21") && sessionId) {
+    if ((type === "patient_waiting" || type === "session_starting_soon") && sessionId) {
         return `/video-confrenece?therapy_session_id=${sessionId}`;
     }
-    if (type === "profile_approved" || type === "t-03") return "/dashboard";
-    if (type === "profile_submitted" || type === "profile_rejected" || type === "t-02" || type === "t-04") return "/profile";
-    if (type.startsWith("certification") || type === "availability_updated" || type === "t-05" || type === "t-06") return "/personal-profile";
+    if (type === "profile_approved") return "/dashboard";
+    if (type === "profile_submitted" || type === "profile_rejected") return "/profile";
+    if (type.startsWith("certification") || type === "availability_updated") return "/personal-profile";
     if (
         type === "billing" ||
         type === "paid_invoice" ||
@@ -63,7 +63,7 @@ function resolveSwNotificationUrl(data = {}) {
     ) {
         return "/earning";
     }
-    if (type === "client_patient_assigned" || type === "t-36") return "/clinic-patients";
+    if (type === "client_patient_assigned") return "/clinic-patients";
     if (sessionId) return `/final-back-to-agenda?session_id=${sessionId}`;
     if (patientId) return `/patient-profile?id=${patientId}`;
     if (type === "slot_reserved" || type === "reservation_cancelled" || type === "appointment_cancelled" || type === "daily_agenda") {
