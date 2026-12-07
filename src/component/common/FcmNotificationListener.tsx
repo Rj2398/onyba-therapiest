@@ -29,17 +29,11 @@ export default function FcmNotificationListener() {
     let isMounted = true;
 
     const setupPushNotifications = async () => {
-      const token = await requestFcmToken();
-      console.log("🔔 [FCM] Setup status:", {
-        permission: typeof Notification !== "undefined" ? Notification.permission : "unsupported",
-        hasToken: Boolean(token),
-        token,
-      });
+      await requestFcmToken();
       if (!isMounted) return;
 
-      // Foreground message handler (attach even if token fetch returned null)
+      // Foreground message handler
       unsubscribe = await subscribeToForegroundMessages((payload) => {
-        console.log("📩 [FCM] Foreground payload received:", payload);
         const incomingChatId = payload.data?.chatId;
         const targetUrl = resolveNotificationRoute({
           url: payload.data?.url,
@@ -91,29 +85,17 @@ export default function FcmNotificationListener() {
 
           try {
             const notification = new Notification(title, notifOptions);
-            notification.onshow = () => {
-              console.log("✅ [FCM] Native notification shown:", title);
-            };
-            notification.onerror = (err) => {
-              console.error("❌ [FCM] Native notification error:", err);
-            };
             notification.onclick = () => {
               window.focus();
               notification.close();
               if (targetUrl) routerRef.current.push(targetUrl);
             };
-          } catch (notifErr) {
-            console.warn(
-              "new Notification failed, trying ServiceWorker showNotification:",
-              notifErr
-            );
+          } catch {
             navigator.serviceWorker?.ready
               .then((registration) =>
                 registration.showNotification(title, notifOptions)
               )
-              .catch((swErr) => {
-                console.error("SW showNotification failed:", swErr);
-              });
+              .catch(() => {});
           }
         }
       });
