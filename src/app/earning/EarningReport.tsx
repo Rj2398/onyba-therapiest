@@ -89,7 +89,39 @@ const EarningReport = () => {
   };
 
 
-  const handleExcelChange = async (e: any) => {
+  // const handleExcelChange = async (e: any) => {
+  //   const file = e.target.files?.[0];
+
+  //   if (!file) return;
+
+  //   try {
+  //     setIsUploading(true);
+
+  //     const formData = new FormData();
+  //     formData.append("excel_sheet", file);
+
+  //     const response = await requestApi({
+
+  //       endpoint: "/upload-monthly-bill-csv",
+  //       method: "POST",
+  //       data: formData,
+  //     }
+  //     );
+
+  //     console.log("Excel uploaded successfully:", response.data);
+
+  //   } catch (error) {
+  //     console.error("Excel upload failed:", error);
+  //   } finally {
+  //     setIsUploading(false);
+  //     e.target.value = "";
+  //   }
+  // };
+
+
+
+
+  const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
 
     if (!file) return;
@@ -101,23 +133,34 @@ const EarningReport = () => {
       formData.append("excel_sheet", file);
 
       const response = await requestApi({
-
         endpoint: "/upload-monthly-bill-csv",
         method: "POST",
         data: formData,
+      });
+
+      console.log("Excel uploaded successfully:", response);
+
+      if (
+        response &&
+        (response.success || response.code === 200 || response.status)
+      ) {
+        toast.success(response.message || "Excel uploaded successfully.");
+
+        // shivm new changes: Refresh current month invoice after upload
+        await fetchMonthlyBillSummary();
+      } else {
+        toast.error(response?.message || "Excel upload failed.");
       }
-      );
-
-      console.log("Excel uploaded successfully:", response.data);
-
-    } catch (error) {
+    } catch (error: any) {
       console.error("Excel upload failed:", error);
+      toast.error(
+        error?.response?.data?.message || "Excel upload failed."
+      );
     } finally {
       setIsUploading(false);
       e.target.value = "";
     }
   };
-
 
 
 
@@ -370,8 +413,11 @@ const EarningReport = () => {
         (response.success || response.code === 200 || response.status)
       ) {
         const resData = response.data?.invoices;
-        const items = Array.isArray(resData?.data)
-          ? resData.data
+
+
+        console.log("previous-month-invoices data:", resData);
+        const items = Array.isArray(resData)
+          ? resData
           : Array.isArray(resData)
             ? resData
             : [];
@@ -1790,7 +1836,7 @@ const EarningReport = () => {
                       const invoiceNo =
                         remun.invoice_no || remun.invoiceNo || `INV-${idx + 1}`;
                       const dateTime =
-                        dateFormat(remun.date_time || remun.dateRange || remun.date || "-");
+                        remun.date_time || "-";
                       const sessions = remun.sessions ?? 0;
                       const totalAmount = formatCurrency(
                         remun.total_amount ?? remun.totalAmount,

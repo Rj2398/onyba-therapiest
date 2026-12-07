@@ -50,6 +50,7 @@ interface PatientDetails {
 }
 
 interface SessionItem {
+  payment_status(payment_status: any): unknown;
   service_name: ReactNode;
   patient_type: string;
   id: number;
@@ -825,13 +826,18 @@ const PatientProfile = () => {
                           </td>
                           <td>
                             <span
-                              className={`dbt-badge-status status-${status
+
+                              className={`status ${String(session?.payment_status)
                                 .toLowerCase()
-                                .replace(" ", "-")}`}
+                                .replace(/\s+/g, "-")}`}
+
                             >
-                              {/* {session?.payment_status == "paid" ? "session" : "Unpaid"} */}
-                              {session?.session_amount ? `$${session?.session_amount}` : "—"}
-                              {/* {session?.session_amount ? `$${session?.paid_amount}` : "—"} */}
+
+                              {`€${Number(session?.paid_amount || 0).toLocaleString("en-US", {
+                                minimumFractionDigits: 0,
+                                maximumFractionDigits: 2,
+                              })}`}
+
 
                             </span>
                           </td>
@@ -855,16 +861,22 @@ const PatientProfile = () => {
 
                           <td>
                             <span
-                              className={`dbt-badge-status status-${status
-                                .toLowerCase()
-                                .replace(" ", "-")}`}
+                              className=""
                             >
-                              {session?.payment_type ? `${session?.payment_type}` : "—"}
+                              {"-"}
+                            </span>
+                          </td>
+
+                          <td>
+                            <span
+                              className=""
+                            >
+                              {session?.payment_type ? `${session?.payment_type.charAt(0).toUpperCase() + session?.payment_type.slice(1)}` : "—"}
                             </span>
                           </td>
 
 
-                          <td className="dbt-empty-cell">—</td>
+                          {/* <td className="dbt-empty-cell">—</td> */}
                           <td className="dbt4-pad-right">
                             <Link
                               href={

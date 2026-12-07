@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import toast from "react-hot-toast";
 import { useAuth } from "@/src/app/UserProvider";
 import {
   requestFcmToken,
@@ -31,10 +30,16 @@ export default function FcmNotificationListener() {
 
     const setupPushNotifications = async () => {
       const token = await requestFcmToken();
-      if (!isMounted || !token) return;
+      console.log("🔔 [FCM] Setup status:", {
+        permission: typeof Notification !== "undefined" ? Notification.permission : "unsupported",
+        hasToken: Boolean(token),
+        token,
+      });
+      if (!isMounted) return;
 
-      // Foreground message handler
+      // Foreground message handler (attach even if token fetch returned null)
       unsubscribe = await subscribeToForegroundMessages((payload) => {
+        console.log("📩 [FCM] Foreground payload received:", payload);
         const incomingChatId = payload.data?.chatId;
         const targetUrl = resolveNotificationRoute({
           url: payload.data?.url,
@@ -63,26 +68,54 @@ export default function FcmNotificationListener() {
         const title =
           payload.notification?.title ||
           payload.data?.title ||
-          "New Message";
+          "New Notification";
         const body =
           payload.notification?.body || payload.data?.body || "";
+        const icon = payload.data?.icon || "/images/onybalogo.png";
+        const baseTag =
+          incomingChatId || payload.data?.type || "onyba-notification";
+        const tag = `${baseTag}_${Date.now()}`;
 
-        // Show clickable in-app toast in foreground
-        toast(
-          (t) => (
-            <div
-              onClick={() => {
-                toast.dismiss(t.id);
-                if (targetUrl) routerRef.current.push(targetUrl);
-              }}
-              className="cursor-pointer"
-            >
-              <p className="font-semibold text-sm">{title}</p>
-              {body && <p className="text-xs text-gray-600 line-clamp-2">{body}</p>}
-            </div>
-          ),
-          { duration: 5000 }
-        );
+        // Show native browser/OS notification in foreground
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
+          const notifOptions: NotificationOptions = {
+            body,
+            icon,
+            tag,
+            data: { ...(payload.data || {}), url: targetUrl },
+          };
+
+          try {
+            const notification = new Notification(title, notifOptions);
+            notification.onshow = () => {
+              console.log("✅ [FCM] Native notification shown:", title);
+            };
+            notification.onerror = (err) => {
+              console.error("❌ [FCM] Native notification error:", err);
+            };
+            notification.onclick = () => {
+              window.focus();
+              notification.close();
+              if (targetUrl) routerRef.current.push(targetUrl);
+            };
+          } catch (notifErr) {
+            console.warn(
+              "new Notification failed, trying ServiceWorker showNotification:",
+              notifErr
+            );
+            navigator.serviceWorker?.ready
+              .then((registration) =>
+                registration.showNotification(title, notifOptions)
+              )
+              .catch((swErr) => {
+                console.error("SW showNotification failed:", swErr);
+              });
+          }
+        }
       });
     };
 
