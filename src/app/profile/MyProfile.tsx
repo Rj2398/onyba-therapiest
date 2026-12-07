@@ -2706,16 +2706,16 @@ const MyProfile = () => {
         isOpen={isSubmitModalOpen}
         onClose={() => {
           setIsSubmitModalOpen(false);
-          // localStorage.clear();
-          // router.push("/login");
+          localStorage.clear();
+          router.push("/login");
         }}
       />
       <ProfileUnderReviewPopup
         isOpen={isUnderReviewModalOpen}
         onClose={() => {
           setIsUnderReviewModalOpen(false);
-          // localStorage.clear();
-          // router.push("/login");
+          localStorage.clear();
+          router.push("/login");
         }}
       />
       <ProfileApproved
@@ -2730,6 +2730,8 @@ const MyProfile = () => {
         rejectionReson={rejectionReson}
         onClose={() => {
           setIsRejectedModalOpen(false);
+          localStorage.clear();
+          router.push("/login");
         }}
       />
       <OtpVerificationPopup

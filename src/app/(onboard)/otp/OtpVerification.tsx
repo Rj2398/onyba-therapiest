@@ -200,8 +200,9 @@ const OtpVerification = () => {
       }
 
       console.log(responseData?.data, "data comes here ");
-
-      login(responseData?.data);
+      if (responseData?.data?.user?.approval_status == "approved") {
+        login(responseData?.data);
+      }
 
       // Fetch therapist profile to determine redirection
       try {
