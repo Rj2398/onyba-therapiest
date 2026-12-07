@@ -258,6 +258,47 @@ const Dashboard = () => {
 
   const [isTablesLoading, setIsTablesLoading] = useState<boolean>(true);
 
+  // Check therapist profile review_status on Dashboard mount
+  useEffect(() => {
+    let isMounted = true;
+
+    const checkProfileStatus = async () => {
+      try {
+        const response = await requestApi({
+          endpoint: "get-profile-status",
+          method: "POST",
+        });
+        if (!isMounted) return;
+
+        const reviewStatus = String(
+          response?.data?.review_status || ""
+        )
+          .toLowerCase()
+          .trim();
+
+        if (reviewStatus === "pending" || reviewStatus === "rejected") {
+          try {
+            window.localStorage.removeItem("loginUser");
+            window.sessionStorage.removeItem("therapistProfile");
+          } catch {}
+          toast.error(
+            reviewStatus === "rejected"
+              ? "Your profile has been rejected. Please login again."
+              : "Your profile is pending admin approval."
+          );
+          router.replace("/login");
+        }
+      } catch (error) {
+        console.error("Error checking profile status:", error);
+      }
+    };
+
+    checkProfileStatus();
+    return () => {
+      isMounted = false;
+    };
+  }, [router]);
+
   // Unread notification count on location changes
   useEffect(() => {
     const fetchUnreadNotificationCount = async () => {
