@@ -71,6 +71,12 @@ export const requestFcmToken = async (): Promise<string | null> => {
         if (!messaging) return null;
 
         const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+        if (!vapidKey) {
+            console.warn(
+                "NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set; FCM web push token may fail."
+            );
+        }
+
         const token = await getToken(messaging, {
             ...(vapidKey ? { vapidKey } : {}),
             serviceWorkerRegistration: registration,

@@ -27,6 +27,7 @@ const EarningReport = () => {
   const [sessionModeFilter, setSessionModeFilter] = useState("All");
   const [sessionTypeFilter, setSessionTypeFilter] = useState("All");
   const [selectedPatients, setSelectedPatients] = useState<number[]>([]);
+  const [isInvoiceSubmitted, setIsInvoiceSubmitted] = useState(false);
 
   const [dateRange, setDateRange] = useState({
     startDate: null as Date | null,
@@ -121,48 +122,46 @@ const EarningReport = () => {
 
 
 
-  const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
 
-    if (!file) return;
+  if (!file) return;
 
-    try {
-      setIsUploading(true);
+  try {
+    setIsUploading(true);
 
-      const formData = new FormData();
-      formData.append("excel_sheet", file);
+    const formData = new FormData();
+    formData.append("excel_sheet", file);
 
-      const response = await requestApi({
-        endpoint: "/upload-monthly-bill-csv",
-        method: "POST",
-        data: formData,
-      });
+    const response = await requestApi({
+      endpoint: "/upload-monthly-bill-csv",
+      method: "POST",
+      data: formData,
+    });
 
-      console.log("Excel uploaded successfully:", response);
+    console.log("Excel uploaded successfully:", response);
 
-      if (
-        response &&
-        (response.success || response.code === 200 || response.status)
-      ) {
-        toast.success(response.message || "Excel uploaded successfully.");
+    if (
+      response &&
+      (response.success || response.code === 200 || response.status)
+    ) {
+      toast.success(response.message || "Excel uploaded successfully.");
 
-        // shivm new changes: Refresh current month invoice after upload
-        await fetchMonthlyBillSummary();
-      } else {
-        toast.error(response?.message || "Excel upload failed.");
-      }
-    } catch (error: any) {
-      console.error("Excel upload failed:", error);
-      toast.error(
-        error?.response?.data?.message || "Excel upload failed."
-      );
-    } finally {
-      setIsUploading(false);
-      e.target.value = "";
+      // shivm new changes: Refresh current month invoice after upload
+      await fetchMonthlyBillSummary();
+    } else {
+      toast.error(response?.message || "Excel upload failed.");
     }
-  };
-
-
+  } catch (error: any) {
+    console.error("Excel upload failed:", error);
+    toast.error(
+      error?.response?.data?.message || "Excel upload failed."
+    );
+  } finally {
+    setIsUploading(false);
+    e.target.value = "";
+  }
+};
 
 
   const generateInvoice = async (patientId: string) => {
@@ -469,6 +468,7 @@ const EarningReport = () => {
       ) {
         const data = response.data || response;
         setMonthlyBillSummaryData(data);
+      
         if (data.bonus !== undefined && data.bonus !== null) {
           setMonthlyBillBonus(String(data.bonus));
         }
@@ -507,6 +507,8 @@ const EarningReport = () => {
     monthlyBillSummaryData?.tax_deductions ??
     0;
 
+    const clinicPatientData = monthlyBillSummaryData?.clinic_patient_paid ?? 0;
+
   const calculatedTotalAmount =
     Number(mbSubtotal || 0) +
     Number(mbBonus || 0) -
@@ -524,6 +526,7 @@ const EarningReport = () => {
       setIsSubmittingBill(true);
       const payload = new FormData();
       payload.append("bonus", String(mbBonus));
+      payload.append("clinic_patient_paid", String(clinicPatientData));
 
       const response = await requestApi({
         endpoint: "submit-current-month-invoice",
@@ -538,9 +541,12 @@ const EarningReport = () => {
         response &&
         (response.success || response.code === 200 || response.status)
       ) {
+        setIsInvoiceSubmitted(true);
         toast.success(response.message || "Invoice submitted successfully.");
         fetchMonthlyBillSummary();
         fetchPreviousMonthInvoices();
+        
+
       } else {
         toast.error(response?.message || "Failed to submit invoice.");
       }
@@ -1590,7 +1596,7 @@ const EarningReport = () => {
                 </button>
 
               </div>
-              <button
+              {/* <button
                 type="button"
                 className="mbs-action-btn"
                 onClick={handleSubmitMonthlyBill}
@@ -1605,7 +1611,29 @@ const EarningReport = () => {
                   : monthlyBillSummaryData?.is_invoice_submitted
                     ? "Invoice Submitted"
                     : "Submit Current Month Invoice to Admin"}
-              </button>
+              </button> */}
+
+              <button
+  type="button"
+  className="mbs-action-btn"
+  onClick={handleSubmitMonthlyBill}
+  disabled={
+    isSubmittingBill ||
+    isInvoiceSubmitted ||
+    Number(mbTotalAmount) <= 0
+  }
+
+style={{
+  opacity: isInvoiceSubmitted ? 0.5 : 1,
+  cursor: isInvoiceSubmitted ? "not-allowed" : "pointer",
+}}
+>
+  {isSubmittingBill
+    ? "Submitting..."
+    : isInvoiceSubmitted
+      ? "Invoice Submitted"
+      : "Submit Current Month Invoice to Admin"}
+</button>
             </div>
 
             <div className="mbs-details-body">
@@ -1718,6 +1746,17 @@ const EarningReport = () => {
                   )}
                 </span>
               </div>
+
+
+               <div className="mbs-statement-line">
+                <span className="mbs-label-col">Clinic Patient Paid</span>
+                <span className="mbs-value-col">
+                  {isLoadingMonthlyBill && clinicPatientData === undefined
+                    ? "..."
+                    : formatCurrency(clinicPatientData, "€0.00")}
+                </span>
+              </div>
+            
 
               <div className="mbs-statement-line">
                 <span className="mbs-label-col">Tax Deduction</span>

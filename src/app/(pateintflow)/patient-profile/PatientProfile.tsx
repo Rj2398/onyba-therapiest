@@ -50,7 +50,6 @@ interface PatientDetails {
 }
 
 interface SessionItem {
-  payment_status(payment_status: any): unknown;
   service_name: ReactNode;
   patient_type: string;
   id: number;
@@ -65,6 +64,8 @@ interface SessionItem {
   invoice_number: string | null;
   payment_type: string | null;
   status?: string;
+ payment_status?: string;
+ 
 }
 
 const PatientProfile = () => {
@@ -826,18 +827,18 @@ const PatientProfile = () => {
                           </td>
                           <td>
                             <span
-
+                        
                               className={`status ${String(session?.payment_status)
                                 .toLowerCase()
                                 .replace(/\s+/g, "-")}`}
-
+                            
                             >
-
-                              {`€${Number(session?.paid_amount || 0).toLocaleString("en-US", {
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: 2,
-                              })}`}
-
+                              
+                          {`€${Number(session?.paid_amount || 0).toLocaleString("en-US", {
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                          })}`}
+                            
 
                             </span>
                           </td>
@@ -859,7 +860,7 @@ const PatientProfile = () => {
                             </span>
                           </td>
 
-                          <td>
+                           <td>
                             <span
                               className=""
                             >
