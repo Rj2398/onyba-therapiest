@@ -2730,8 +2730,8 @@ const MyProfile = () => {
         rejectionReson={rejectionReson}
         onClose={() => {
           setIsRejectedModalOpen(false);
-          localStorage.clear();
-          router.push("/login");
+          // localStorage.clear();
+          // router.push("/login");
         }}
       />
       <OtpVerificationPopup
