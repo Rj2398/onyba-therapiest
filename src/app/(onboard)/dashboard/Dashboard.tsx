@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import { requestApi } from "@/src/utils/api";
+import { useAuth } from "@/src/app/UserProvider";
 import { formatCount, formatCurrency } from "@/src/config";
 import toast from "react-hot-toast";
 
@@ -249,6 +250,7 @@ const Dashboard = () => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { logout } = useAuth();
 
   const [cardData, setCardData] = useState<DashboardCardsData | null>(null);
   const [tablesData, setTablesData] = useState<DashboardTablesData | null>(
@@ -276,17 +278,13 @@ const Dashboard = () => {
           .toLowerCase()
           .trim();
 
-        if (reviewStatus === "pending" || reviewStatus === "rejected") {
-          try {
-            window.localStorage.removeItem("loginUser");
-            window.sessionStorage.removeItem("therapistProfile");
-          } catch {}
+        if (reviewStatus && reviewStatus !== "approved") {
           toast.error(
             reviewStatus === "rejected"
               ? "Your profile has been rejected. Please login again."
               : "Your profile is pending admin approval."
           );
-          router.replace("/login");
+          logout();
         }
       } catch (error) {
         console.error("Error checking profile status:", error);
@@ -297,7 +295,7 @@ const Dashboard = () => {
     return () => {
       isMounted = false;
     };
-  }, [router]);
+  }, [logout]);
 
   // Unread notification count on location changes
   useEffect(() => {

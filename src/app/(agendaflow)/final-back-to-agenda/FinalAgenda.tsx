@@ -428,6 +428,37 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     sessionData?.additional_payment_requested === "true"
   );
 
+  const sessionStart =
+    sessionData?.session_date && sessionData?.session_start_time
+      ? getSessionDateTime(
+        sessionData.session_date,
+        sessionData.session_start_time
+      )
+      : null;
+  const serviceEditStartsAt = sessionStart
+    ? sessionStart.getTime() - 5 * 60 * 1000
+    : null;
+  const [serviceWindowTime, setServiceWindowTime] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (
+      serviceEditStartsAt === null ||
+      serviceEditStartsAt <= serviceWindowTime
+    ) {
+      return;
+    }
+
+    const timerId = window.setTimeout(
+      () => setServiceWindowTime(Date.now()),
+      serviceEditStartsAt - serviceWindowTime
+    );
+    return () => window.clearTimeout(timerId);
+  }, [serviceEditStartsAt, serviceWindowTime]);
+
+  const isServiceSelectionDisabled =
+    isAdditionalPaymentRequested ||
+    (serviceEditStartsAt !== null && serviceWindowTime < serviceEditStartsAt);
+
   const [serviceList, setServiceList] = useState<{ id: any; name: string }[]>(
     []
   );
@@ -672,6 +703,12 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
       );
       return;
     }
+    if (isServiceSelectionDisabled) {
+      toast.error(
+        "Services can be modified starting 5 minutes before the session."
+      );
+      return;
+    }
 
     setSelectedServiceId(service.id);
     setIsServiceDropdownOpen(false);
@@ -715,6 +752,15 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   const handleAddSelectedServices = async (
     serviceIds: Array<string | number> = selectedAllServiceIds
   ) => {
+    if (isServiceSelectionDisabled) {
+      toast.error(
+        isAdditionalPaymentRequested
+          ? "Additional payment has already been requested for this session."
+          : "Services can be modified starting 5 minutes before the session."
+      );
+      return;
+    }
+
     const effectiveSessionId =
       session_id || sessionData?.id || sessionData?.therapy_session_id;
 
@@ -2553,17 +2599,17 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   className="ony-summary-v2-select-box-wrapper"
                   style={{
                     position: "relative",
-                    cursor: isAdditionalPaymentRequested
+                    cursor: isServiceSelectionDisabled
                       ? "not-allowed"
                       : "pointer",
-                    backgroundColor: isAdditionalPaymentRequested
+                    backgroundColor: isServiceSelectionDisabled
                       ? "#f5f5f5"
                       : undefined,
-                    opacity: isAdditionalPaymentRequested ? 0.7 : 1,
+                    opacity: isServiceSelectionDisabled ? 0.7 : 1,
                   }}
-                  aria-disabled={isAdditionalPaymentRequested}
+                  aria-disabled={isServiceSelectionDisabled}
                   onClick={() => {
-                    if (!isAdditionalPaymentRequested) {
+                    if (!isServiceSelectionDisabled) {
                       setIsServiceDropdownOpen(!isServiceDropdownOpen);
                     }
                   }}
@@ -2572,9 +2618,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     <span
                       className="ony-summary-v2-tag-text"
                       style={{
-                        color: isAdditionalPaymentRequested
-                          ? "#888"
-                          : undefined,
+                        color: isServiceSelectionDisabled ? "#fff" : undefined,
                       }}
                     >
                       {(() => {
@@ -2587,7 +2631,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                         return "Select Service to Add";
                       })()}
                     </span>
-                    {selectedServiceId && !isAdditionalPaymentRequested && (
+                    {selectedServiceId && !isServiceSelectionDisabled && (
                       <button
                         type="button"
                         className="ony-summary-v2-tag-close-btn"
@@ -2612,7 +2656,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   <div
                     className="ony-summary-v2-dropdown-arrow"
                     style={{
-                      opacity: isAdditionalPaymentRequested ? 0.4 : 1,
+                      opacity: isServiceSelectionDisabled ? 0.4 : 1,
                     }}
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -2620,7 +2664,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     </svg>
                   </div>
 
-                  {isServiceDropdownOpen && !isAdditionalPaymentRequested && (
+                  {isServiceDropdownOpen && !isServiceSelectionDisabled && (
                     <div
                       style={{
                         position: "absolute",
@@ -2679,7 +2723,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   )}
                 </div>
 
-                {isAdditionalPaymentRequested && (
+                {isServiceSelectionDisabled && (
                   <span
                     style={{
                       fontSize: "12px",
@@ -2688,8 +2732,9 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       display: "block",
                     }}
                   >
-                    Additional payment has already been requested for this
-                    session. Services cannot be modified.
+                    {isAdditionalPaymentRequested
+                      ? "Additional payment has already been requested for this session. Services cannot be modified."
+                      : "Services can be modified starting 5 minutes before the session."}
                   </span>
                 )}
               </div>
@@ -2703,17 +2748,17 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   className="ony-summary-v2-select-box-wrapper"
                   style={{
                     position: "relative",
-                    cursor: isAdditionalPaymentRequested
+                    cursor: isServiceSelectionDisabled
                       ? "not-allowed"
                       : "pointer",
-                    backgroundColor: isAdditionalPaymentRequested
+                    backgroundColor: isServiceSelectionDisabled
                       ? "#f5f5f5"
                       : undefined,
-                    opacity: isAdditionalPaymentRequested ? 0.7 : 1,
+                    opacity: isServiceSelectionDisabled ? 0.7 : 1,
                   }}
-                  aria-disabled={isAdditionalPaymentRequested}
+                  aria-disabled={isServiceSelectionDisabled}
                   onClick={() => {
-                    if (!isAdditionalPaymentRequested) {
+                    if (!isServiceSelectionDisabled) {
                       setIsAllServicesDropdownOpen(
                         !isAllServicesDropdownOpen
                       );
@@ -2724,9 +2769,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     <span
                       className="ony-summary-v2-tag-text"
                       style={{
-                        color: isAdditionalPaymentRequested
-                          ? "#888"
-                          : undefined,
+                        color: isServiceSelectionDisabled ? "#fff" : undefined,
                       }}
                     >
                       {selectedAllServiceIds.length > 0
@@ -2734,7 +2777,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                         : "Select All Services"}
                     </span>
                     {selectedAllServiceIds.length > 0 &&
-                      !isAdditionalPaymentRequested && (
+                      !isServiceSelectionDisabled && (
                         <button
                           type="button"
                           className="ony-summary-v2-tag-close-btn"
@@ -2759,7 +2802,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   <div
                     className="ony-summary-v2-dropdown-arrow"
                     style={{
-                      opacity: isAdditionalPaymentRequested ? 0.4 : 1,
+                      opacity: isServiceSelectionDisabled ? 0.4 : 1,
                     }}
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -2768,7 +2811,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   </div>
 
                   {isAllServicesDropdownOpen &&
-                    !isAdditionalPaymentRequested && (
+                    !isServiceSelectionDisabled && (
                       <div
                         style={{
                           position: "absolute",
@@ -2801,7 +2844,8 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                     alignItems: "center",
                                     gap: "8px",
                                     padding: "10px 14px",
-                                    cursor: isAddingSelectedServices
+                                    cursor: isAddingSelectedServices ||
+                                      isServiceSelectionDisabled
                                       ? "not-allowed"
                                       : "pointer",
                                     fontSize: "14px",
@@ -2815,7 +2859,10 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                   <input
                                     type="checkbox"
                                     checked={isSelected}
-                                    disabled={isAddingSelectedServices}
+                                    disabled={
+                                      isAddingSelectedServices ||
+                                      isServiceSelectionDisabled
+                                    }
                                     // onChange={() => {
                                     //   if (isSelected) {
                                     //     setSelectedAllServiceIds((selected) =>
@@ -2890,7 +2937,8 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                 type="button"
                                 disabled={
                                   selectedAllServiceIds.length === 0 ||
-                                  isAddingSelectedServices
+                                  isAddingSelectedServices ||
+                                  isServiceSelectionDisabled
                                 }
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -2904,7 +2952,8 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                   padding: "8px 14px",
                                   cursor:
                                     selectedAllServiceIds.length === 0 ||
-                                      isAddingSelectedServices
+                                      isAddingSelectedServices ||
+                                      isServiceSelectionDisabled
                                       ? "not-allowed"
                                       : "pointer",
                                   opacity:
