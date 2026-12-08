@@ -171,37 +171,24 @@ export const resolveNotificationRoute = (notification: {
   const sessionId = notification.therapy_session_id;
   const patientId = notification.patient_id;
 
-  // Live video session triggers (T-20, T-21)
+  // Live video session triggers
   if (
-    (type === "patient_waiting" ||
-      type === "session_starting_soon" ||
-      type === "t-20" ||
-      type === "t-21") &&
+    (type === "patient_waiting" || type === "session_starting_soon") &&
     sessionId
   ) {
     return `/video-confrenece?therapy_session_id=${sessionId}`;
   }
 
-  // Account & Profile routes (T-02 .. T-06)
-  if (type === "profile_approved" || type === "t-03") return "/dashboard";
-  if (
-    type === "profile_submitted" ||
-    type === "profile_rejected" ||
-    type === "t-02" ||
-    type === "t-04"
-  ) {
+  // Account & Profile routes
+  if (type === "profile_approved") return "/dashboard";
+  if (type === "profile_submitted" || type === "profile_rejected") {
     return "/profile";
   }
-  if (
-    type.startsWith("certification") ||
-    type === "availability_updated" ||
-    type === "t-05" ||
-    type === "t-06"
-  ) {
+  if (type.startsWith("certification") || type === "availability_updated") {
     return "/personal-profile";
   }
 
-  // Earnings & Payments routes (T-39, T-43 .. T-48)
+  // Earnings & Payments routes
   if (
     type === "billing" ||
     type === "paid_invoice" ||
@@ -213,28 +200,16 @@ export const resolveNotificationRoute = (notification: {
     type === "invoice_submitted" ||
     type === "payout_released" ||
     type === "payout_failed" ||
-    type === "bonus_awarded" ||
-    type === "t-39" ||
-    type === "t-43" ||
-    type === "t-44" ||
-    type === "t-45" ||
-    type === "t-46" ||
-    type === "t-47" ||
-    type === "t-48"
+    type === "bonus_awarded"
   ) {
     return "/earning";
   }
 
-  // Client / Patient routes (T-34 .. T-37)
-  if (type === "client_patient_assigned" || type === "t-36") {
+  // Client / Patient routes
+  if (type === "client_patient_assigned") {
     return "/clinic-patients";
   }
-  if (
-    type === "patient_reassigned" ||
-    type === "patient_converted" ||
-    type === "t-35" ||
-    type === "t-37"
-  ) {
+  if (type === "patient_reassigned" || type === "patient_converted") {
     return patientId ? `/patient-profile?id=${patientId}` : "/patient";
   }
 
