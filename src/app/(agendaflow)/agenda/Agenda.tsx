@@ -1,4 +1,3 @@
-
 "use client";
 import AgendaCalendarPopup from "@/src/component/AgendaCalendarPopup";
 import React, { useState, useEffect, Suspense } from "react";
@@ -790,6 +789,8 @@ const AgendaContent = () => {
     return trimmed;
   };
 
+  const SESSION_CARD_HEIGHT = 68;
+
   const getOverlapStyles = (
     dayEvents: { startTime: string; endTime: string }[]
   ) => {
@@ -830,15 +831,15 @@ const AgendaContent = () => {
     let contentHeight =
       ((calendarEndMinutes - calendarStartMinutes) / 15 + 1) * SLOT_HEIGHT;
     timedEvents.forEach((timedEvent) => {
-      const cardStyle = getCardStyle(
+      const cardTop = getCardStyle(
         timedEvent.event.startTime,
         timedEvent.event.endTime
-      );
+      ).top;
       const top = Math.max(
-        cardStyle.top,
+        cardTop,
         nextAvailableTop + (hasPreviousCard ? cardGap : 0)
       );
-      nextAvailableTop = top + cardStyle.height;
+      nextAvailableTop = top + SESSION_CARD_HEIGHT;
       hasPreviousCard = true;
       contentHeight = Math.max(contentHeight, nextAvailableTop);
 
@@ -858,8 +859,8 @@ const AgendaContent = () => {
     return { styles, contentHeight };
   };
 
-  const CALENDAR_START = "06:00";
-  const CALENDAR_END = "23:00";
+  const CALENDAR_START = "09:00";
+  const CALENDAR_END = "20:00";
   const SLOT_HEIGHT = 34; // Upgraded slot height for spacious card content visibility
 
   const calendarStartMinutes = getMinutes(CALENDAR_START);
@@ -1575,14 +1576,13 @@ const AgendaContent = () => {
                       }}
                     >
                       {dayEvents.map((event) => {
-                        const cardStyle = getCardStyle(
-                          event.startTime,
-                          event.endTime
-                        );
                         const overlapStyle = overlapStyles.get(event) || {
                           left: "0%",
                           width: "100%",
-                          top: cardStyle.top,
+                          top: getCardStyle(
+                            event.startTime,
+                            event.endTime
+                          ).top,
                           isOverlapping: false,
                           count: 1,
                         };
@@ -1610,7 +1610,7 @@ const AgendaContent = () => {
                               }`}
                             style={{
                               top: `${overlapStyle.top}px`,
-                              height: `${cardStyle.height}px`,
+                              height: `${SESSION_CARD_HEIGHT}px`,
                               // backgroundColor: '#FAE2C8',
                               backgroundColor:
                                 event.cardBackgroundColor || "#E5E7EB",
