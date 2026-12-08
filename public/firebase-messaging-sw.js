@@ -74,7 +74,11 @@ function resolveSwNotificationUrl(data = {}) {
 
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
-    const targetUrl = resolveSwNotificationUrl(event.notification?.data || {});
+    const rawData =
+        event.notification?.data?.FCM_MSG?.data ||
+        event.notification?.data ||
+        {};
+    const targetUrl = resolveSwNotificationUrl(rawData);
 
     event.waitUntil(
         clients
