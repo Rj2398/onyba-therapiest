@@ -29,7 +29,8 @@ export default function FcmNotificationListener() {
     let isMounted = true;
 
     const setupPushNotifications = async () => {
-      await requestFcmToken();
+      const token = await requestFcmToken();
+      console.log("🔔 [FCM] Token:", token);
       if (!isMounted) return;
 
       // Foreground message handler
@@ -42,6 +43,12 @@ export default function FcmNotificationListener() {
           code: payload.data?.code,
           therapy_session_id: payload.data?.therapy_session_id,
           patient_id: payload.data?.patient_id,
+        });
+        console.log("📩 [FCM Foreground] Data received:", {
+          payload,
+          notification: payload.notification,
+          data: payload.data,
+          resolvedTargetUrl: targetUrl,
         });
 
         // Check if user is already viewing the same chat room
@@ -86,6 +93,7 @@ export default function FcmNotificationListener() {
           try {
             const notification = new Notification(title, notifOptions);
             notification.onclick = () => {
+              console.log("🖱️ [FCM Foreground] Clicked -> navigating to:", targetUrl);
               window.focus();
               notification.close();
               if (targetUrl) routerRef.current.push(targetUrl);

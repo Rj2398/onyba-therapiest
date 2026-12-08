@@ -22,6 +22,7 @@ self.addEventListener("activate", (event) => {
 });
 
 messaging.onBackgroundMessage((payload) => {
+    console.log("📩 [FCM Background] Payload received:", payload);
     // Agar payload.notification bheja gaya hai toh FCM khud show karega
     if (payload.notification) return;
 
@@ -79,6 +80,11 @@ self.addEventListener("notificationclick", (event) => {
         event.notification?.data ||
         {};
     const targetUrl = resolveSwNotificationUrl(rawData);
+    console.log("🖱️ [FCM Background] Notification clicked:", {
+        rawData,
+        targetUrl,
+        notificationData: event.notification?.data,
+    });
 
     event.waitUntil(
         clients
