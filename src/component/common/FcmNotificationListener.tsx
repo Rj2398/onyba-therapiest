@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import toast from "react-hot-toast";
 import { useAuth } from "@/src/app/UserProvider";
 import {
   requestFcmToken,
@@ -30,8 +29,8 @@ export default function FcmNotificationListener() {
     let isMounted = true;
 
     const setupPushNotifications = async () => {
-      const token = await requestFcmToken();
-      if (!isMounted || !token) return;
+      await requestFcmToken();
+      if (!isMounted) return;
 
       // Foreground message handler
       unsubscribe = await subscribeToForegroundMessages((payload) => {
@@ -63,26 +62,42 @@ export default function FcmNotificationListener() {
         const title =
           payload.notification?.title ||
           payload.data?.title ||
-          "New Message";
+          "New Notification";
         const body =
           payload.notification?.body || payload.data?.body || "";
+        const icon = payload.data?.icon || "/images/onybalogo.png";
+        const baseTag =
+          incomingChatId || payload.data?.type || "onyba-notification";
+        const tag = `${baseTag}_${Date.now()}`;
 
-        // Show clickable in-app toast in foreground
-        toast(
-          (t) => (
-            <div
-              onClick={() => {
-                toast.dismiss(t.id);
-                if (targetUrl) routerRef.current.push(targetUrl);
-              }}
-              className="cursor-pointer"
-            >
-              <p className="font-semibold text-sm">{title}</p>
-              {body && <p className="text-xs text-gray-600 line-clamp-2">{body}</p>}
-            </div>
-          ),
-          { duration: 5000 }
-        );
+        // Show native browser/OS right-side notification in foreground
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
+          const notifOptions: NotificationOptions = {
+            body,
+            icon,
+            tag,
+            data: { ...(payload.data || {}), url: targetUrl },
+          };
+
+          try {
+            const notification = new Notification(title, notifOptions);
+            notification.onclick = () => {
+              window.focus();
+              notification.close();
+              if (targetUrl) routerRef.current.push(targetUrl);
+            };
+          } catch {
+            navigator.serviceWorker?.ready
+              .then((registration) =>
+                registration.showNotification(title, notifOptions)
+              )
+              .catch(() => {});
+          }
+        }
       });
     };
 
