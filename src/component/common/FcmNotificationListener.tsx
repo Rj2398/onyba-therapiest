@@ -37,12 +37,13 @@ export default function FcmNotificationListener() {
       unsubscribe = await subscribeToForegroundMessages((payload) => {
         const incomingChatId = payload.data?.chatId;
         const targetUrl = resolveNotificationRoute({
-          url: payload.data?.url,
+          url: payload.data?.url || payload.fcmOptions?.link,
           action_url: payload.data?.action_url,
           type: payload.data?.type,
           code: payload.data?.code,
           therapy_session_id: payload.data?.therapy_session_id,
           patient_id: payload.data?.patient_id,
+          target_id: payload.data?.target_id,
         });
         console.log("📩 [FCM Foreground] Data received:", {
           payload,

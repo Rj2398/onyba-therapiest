@@ -161,6 +161,7 @@ export const resolveNotificationRoute = (notification: {
   code?: string;
   therapy_session_id?: string | number | null;
   patient_id?: string | number | null;
+  target_id?: string | number | null;
 }): string | null => {
   const directUrl = notification.url || notification.action_url;
   if (directUrl) return directUrl;
@@ -168,8 +169,47 @@ export const resolveNotificationRoute = (notification: {
   const type = (notification.type || notification.code || "")
     .toLowerCase()
     .trim();
-  const sessionId = notification.therapy_session_id;
-  const patientId = notification.patient_id;
+
+  const isPatientType =
+    type === "patient_assigned" ||
+    type === "patient_reassigned" ||
+    type === "patient_converted" ||
+    type === "outstanding_balance";
+
+  const isSessionType =
+    type === "patient_waiting" ||
+    type === "session_starting_soon" ||
+    type === "paid_session_booked" ||
+    type === "session_booked" ||
+    type === "appointment_scheduled" ||
+    type === "appointment_added" ||
+    type === "appointment_rescheduled" ||
+    type === "reservation_confirmed" ||
+    type === "reservation_payment_failed" ||
+    type === "session_reminder" ||
+    type === "pre_session_incomplete" ||
+    type === "pre_session_updated" ||
+    type === "document_uploaded" ||
+    type === "agenda_comment" ||
+    type === "ai_summary_ready" ||
+    type === "ai_summary_failed" ||
+    type === "notes_due" ||
+    type === "notes_overdue" ||
+    type === "overdue" ||
+    type === "parental_consent_required" ||
+    type === "consent_received" ||
+    type === "consent_pending" ||
+    type === "patient_feedback" ||
+    type === "task_completed" ||
+    type === "payment_partial" ||
+    type === "addon_payment_received" ||
+    type === "payment_failed";
+
+  const sessionId =
+    notification.therapy_session_id ||
+    (isSessionType ? notification.target_id : null);
+  const patientId =
+    notification.patient_id || (isPatientType ? notification.target_id : null);
 
   // Live video session triggers
   if (
@@ -209,7 +249,7 @@ export const resolveNotificationRoute = (notification: {
   if (type === "client_patient_assigned") {
     return "/clinic-patients";
   }
-  if (type === "patient_reassigned" || type === "patient_converted") {
+  if (isPatientType) {
     return patientId ? `/patient-profile?id=${patientId}` : "/patient";
   }
 
@@ -221,7 +261,7 @@ export const resolveNotificationRoute = (notification: {
     return `/patient-profile?id=${patientId}`;
   }
 
-  // Agenda fallback (T-09, T-11, T-16, T-17, T-18)
+  // Agenda fallback
   if (
     type === "slot_reserved" ||
     type === "reservation_cancelled" ||
