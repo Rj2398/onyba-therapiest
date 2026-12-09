@@ -966,8 +966,14 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                     className="agd-popup-select"
                     id="agdServiceField"
                     required
+                    disabled={isReschedule}
                     value={selectedServiceId}
                     onChange={(e) => setSelectedServiceId(e.target.value)}
+                    style={
+                      isReschedule
+                        ? { opacity: 0.7, cursor: "not-allowed" }
+                        : undefined
+                    }
                   >
                     <option value="" disabled>
                       {serviceList.length === 0
@@ -1005,8 +1011,14 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                     className="agd-popup-textarea"
                     rows={3}
                     placeholder="Enter remarks or notes here"
+                    disabled={isReschedule}
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
+                    style={
+                      isReschedule
+                        ? { opacity: 0.7, cursor: "not-allowed" }
+                        : undefined
+                    }
                   />
                 </div>
 

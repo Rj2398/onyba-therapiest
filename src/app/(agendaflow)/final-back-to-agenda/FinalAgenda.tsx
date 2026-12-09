@@ -435,25 +435,43 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         sessionData.session_start_time
       )
       : null;
+  const sessionEnd =
+    sessionData?.session_date && sessionData?.session_end_time
+      ? getSessionDateTime(
+        sessionData.session_date,
+        sessionData.session_end_time
+      )
+      : null;
   const serviceEditStartsAt = sessionStart
     ? sessionStart.getTime() - 5 * 60 * 1000
     : null;
   const [serviceWindowTime, setServiceWindowTime] = useState(() => Date.now());
 
   useEffect(() => {
-    if (
-      serviceEditStartsAt === null ||
-      serviceEditStartsAt <= serviceWindowTime
-    ) {
+    const now = serviceWindowTime;
+    const candidateTimes = [
+      serviceEditStartsAt,
+      sessionStart ? sessionStart.getTime() : null,
+      sessionEnd ? sessionEnd.getTime() + 1 : null,
+    ].filter((t): t is number => t !== null && t > now);
+
+    if (candidateTimes.length === 0) {
       return;
     }
 
+    const nextTransitionAt = Math.min(...candidateTimes);
     const timerId = window.setTimeout(
       () => setServiceWindowTime(Date.now()),
-      serviceEditStartsAt - serviceWindowTime
+      nextTransitionAt - now
     );
     return () => window.clearTimeout(timerId);
-  }, [serviceEditStartsAt, serviceWindowTime]);
+  }, [serviceEditStartsAt, sessionStart, sessionEnd, serviceWindowTime]);
+
+  const isWithinSessionPaymentWindow =
+    sessionStart !== null &&
+    sessionEnd !== null &&
+    serviceWindowTime >= sessionStart.getTime() &&
+    serviceWindowTime <= sessionEnd.getTime();
 
   const isServiceSelectionDisabled =
     isAdditionalPaymentRequested ||
@@ -3800,7 +3818,9 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
               {(() => {
                 const isDisabled =
-                  isAdditionalPaymentRequested || isRequestingPayment;
+                  isAdditionalPaymentRequested ||
+                  isRequestingPayment ||
+                  !isWithinSessionPaymentWindow;
 
                 return (
                   <div className="pfd-btn-area">
