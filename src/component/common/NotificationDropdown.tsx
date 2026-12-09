@@ -216,7 +216,7 @@ export const resolveNotificationRoute = (notification: {
     (type === "patient_waiting" || type === "session_starting_soon") &&
     sessionId
   ) {
-    return `/video-confrenece?therapy_session_id=${sessionId}`;
+    return `/final-back-to-agenda?therapy_session_id=${sessionId}`;
   }
 
   // Account & Profile routes

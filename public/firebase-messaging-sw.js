@@ -54,7 +54,7 @@ function resolveSwNotificationUrl(data = {}) {
     const patientId = data.patient_id || (isPatientType ? data.target_id : null);
 
     if ((type === "patient_waiting" || type === "session_starting_soon") && sessionId) {
-        return `/video-confrenece?therapy_session_id=${sessionId}`;
+        return `/final-back-to-agenda?therapy_session_id=${sessionId}`;
     }
     if (type === "profile_approved") return "/dashboard";
     if (type === "profile_submitted" || type === "profile_rejected") return "/profile";
