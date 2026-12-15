@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { requestApi } from "@/src/utils/api";
 import Pagination from "@/src/component/common/Pagintion";
 import { timeFormat } from "@/src/utils/timeFormat";
@@ -31,7 +31,19 @@ interface PatientItem {
 const Patient = () => {
   const [searchPatients, setSearchPatients] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() => {
+    if (typeof window === "undefined") return 1;
+
+    try {
+      const savedPage = Number(
+        window.sessionStorage.getItem("patients-list-current-page")
+      );
+      return Number.isInteger(savedPage) && savedPage > 0 ? savedPage : 1;
+    } catch (error) {
+      console.error("Error restoring patients page:", error);
+      return 1;
+    }
+  });
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [statusFilter, setStatusFilter] = useState("");
   const [patientsList, setPatientsList] = useState<PatientItem[]>([]);
@@ -42,6 +54,18 @@ const Patient = () => {
     startDate: null as Date | null,
     endDate: null as Date | null,
   });
+  const isInitialFilterRender = useRef(true);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        "patients-list-current-page",
+        String(currentPage)
+      );
+    } catch (error) {
+      console.error("Error saving patients page:", error);
+    }
+  }, [currentPage]);
 
   // Format Date helper for API (YYYY-MM-DD)
   const formatApiDate = (date: Date | null) => {
@@ -111,6 +135,10 @@ const Patient = () => {
 
   // Reset current page when filters change
   useEffect(() => {
+    if (isInitialFilterRender.current) {
+      isInitialFilterRender.current = false;
+      return;
+    }
     setCurrentPage(1);
   }, [debouncedSearch, statusFilter, dateRange]);
 

@@ -71,6 +71,20 @@ interface SessionItem {
  
 }
 
+const getSavedPatientProfilePage = (patientId: string | null): number => {
+  if (typeof window === "undefined" || !patientId) return 1;
+
+  try {
+    const savedPage = Number(
+      window.sessionStorage.getItem(`patient-profile-page-${patientId}`)
+    );
+    return Number.isInteger(savedPage) && savedPage > 0 ? savedPage : 1;
+  } catch (error) {
+    console.error("Error restoring patient profile page:", error);
+    return 1;
+  }
+};
+
 const PatientProfile = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -82,8 +96,23 @@ const PatientProfile = () => {
   const [sessionModeFilter, setSessionModeFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
 
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() =>
+    getSavedPatientProfilePage(patientId)
+  );
   const ITEMS_PER_PAGE = 5;
+
+  useEffect(() => {
+    if (!patientId) return;
+
+    try {
+      window.sessionStorage.setItem(
+        `patient-profile-page-${patientId}`,
+        String(currentPage)
+      );
+    } catch (error) {
+      console.error("Error saving patient profile page:", error);
+    }
+  }, [currentPage, patientId]);
 
   const [patientInfo, setPatientInfo] = useState<PatientDetails | null>(null);
   const [isLoading, setIsLoading] = useState(true);

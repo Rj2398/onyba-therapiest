@@ -19,6 +19,26 @@ const formatCurrency = (
 ) =>
   formatBaseCurrency(value, fallback.replace(/^\$/, "€")).replace(/^\$/, "€");
 
+const getSavedEarningPage = (key: string): number => {
+  if (typeof window === "undefined") return 1;
+
+  try {
+    const savedPage = Number(window.sessionStorage.getItem(key));
+    return Number.isInteger(savedPage) && savedPage > 0 ? savedPage : 1;
+  } catch (error) {
+    console.error("Error restoring earning report page:", error);
+    return 1;
+  }
+};
+
+const saveEarningPage = (key: string, page: number) => {
+  try {
+    window.sessionStorage.setItem(key, String(page));
+  } catch (error) {
+    console.error("Error saving earning report page:", error);
+  }
+};
+
 const EarningReport = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -34,9 +54,26 @@ const EarningReport = () => {
     endDate: null as Date | null,
   });
 
-  const [ledgerPage, setLedgerPage] = useState(1);
-  const [remunPage, setRemunPage] = useState(1);
+  const [ledgerPage, setLedgerPage] = useState(() =>
+    getSavedEarningPage("earning-report-ledger-page")
+  );
+  const [remunPage, setRemunPage] = useState(() =>
+    getSavedEarningPage("earning-report-remuneration-page")
+  );
+  const previousLedgerFilters = useRef({
+    debouncedSearch,
+    paymentTypeFilter,
+    statusFilter,
+    sessionModeFilter,
+    sessionTypeFilter,
+    dateRange,
+  });
   const ITEMS_PER_PAGE = 5;
+
+  useEffect(() => {
+    saveEarningPage("earning-report-ledger-page", ledgerPage);
+    saveEarningPage("earning-report-remuneration-page", remunPage);
+  }, [ledgerPage, remunPage]);
 
   // previous-month-invoices states
   const [remunInvoices, setRemunInvoices] = useState<any[]>([]);
@@ -235,7 +272,25 @@ const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
   // Reset ledger page on filter change
   useEffect(() => {
-    setLedgerPage(1);
+    const previous = previousLedgerFilters.current;
+    const filtersChanged =
+      previous.debouncedSearch !== debouncedSearch ||
+      previous.paymentTypeFilter !== paymentTypeFilter ||
+      previous.statusFilter !== statusFilter ||
+      previous.sessionModeFilter !== sessionModeFilter ||
+      previous.sessionTypeFilter !== sessionTypeFilter ||
+      previous.dateRange !== dateRange;
+
+    previousLedgerFilters.current = {
+      debouncedSearch,
+      paymentTypeFilter,
+      statusFilter,
+      sessionModeFilter,
+      sessionTypeFilter,
+      dateRange,
+    };
+
+    if (filtersChanged) setLedgerPage(1);
   }, [
     debouncedSearch,
     paymentTypeFilter,
@@ -329,6 +384,16 @@ const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setSessionTypeFilter("All");
     setDateRange({ startDate: null, endDate: null });
     setLedgerPage(1);
+  };
+
+  const handleLedgerPageChange = (page: number) => {
+    saveEarningPage("earning-report-ledger-page", page);
+    setLedgerPage(page);
+  };
+
+  const handleRemunPageChange = (page: number) => {
+    saveEarningPage("earning-report-remuneration-page", page);
+    setRemunPage(page);
   };
 
   const filteredLedger = earningData.sessionLedger.filter((session) => {
@@ -1535,7 +1600,7 @@ const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 totalPages={displayLedgerTotalPages}
                 totalRecords={displayLedger.length}
                 hasData={displayLedger.length > 0}
-                onPageChange={(p) => setLedgerPage(p)}
+                onPageChange={handleLedgerPageChange}
               />
             )}
           </div>
@@ -1962,7 +2027,7 @@ style={{
                 totalPages={displayRemunTotalPages}
                 totalRecords={displayRemun.length}
                 hasData={displayRemun.length > 0}
-                onPageChange={(p) => setRemunPage(p)}
+                onPageChange={handleRemunPageChange}
               />
             )}
           </div>

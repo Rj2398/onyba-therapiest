@@ -32,7 +32,19 @@ const ClinicPatients = () => {
     const [search, searchPatients] = useState<string>("");
     const [debouncedSearch, setDebouncedSearch] = useState<string>("");
     const [statusFilter, setStatusFilter] = useState<string>("All");
-    const [currentPage, setCurrentPage] = useState<number>(1);
+    const [currentPage, setCurrentPage] = useState<number>(() => {
+        if (typeof window === "undefined") return 1;
+
+        try {
+            const savedPage = Number(
+                window.sessionStorage.getItem("clinic-patients-current-page")
+            );
+            return Number.isInteger(savedPage) && savedPage > 0 ? savedPage : 1;
+        } catch (error) {
+            console.error("Error restoring clinic patients page:", error);
+            return 1;
+        }
+    });
     const itemsPerPage = 10;
     const [isPopupOpen, setIsPopupOpen] = useState(false);
     const [patientsList, setPatientsList] = useState<PatientItem[]>([]);
@@ -43,6 +55,17 @@ const ClinicPatients = () => {
         startDate: null as Date | null,
         endDate: null as Date | null,
     });
+
+    useEffect(() => {
+        try {
+            window.sessionStorage.setItem(
+                "clinic-patients-current-page",
+                String(currentPage)
+            );
+        } catch (error) {
+            console.error("Error saving clinic patients page:", error);
+        }
+    }, [currentPage]);
 
     // Format Date helper for API (YYYY-MM-DD)
     const formatApiDate = (date: Date | null) => {
