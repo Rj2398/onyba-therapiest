@@ -790,73 +790,54 @@ const AgendaContent = () => {
   };
 
   const SESSION_CARD_HEIGHT = 68;
+  const SESSION_CARD_GAP = 6;
 
   const getOverlapStyles = (
     dayEvents: { startTime: string; endTime: string }[]
   ) => {
-    type TimedEvent = {
-      event: (typeof dayEvents)[number];
-      start: number;
-      end: number;
-      order: number;
-    };
     type OverlapStyle = {
       left: string;
       width: string;
       top: number;
-      isOverlapping: boolean;
       count: number;
     };
 
-    const visibleDuration = calendarEndMinutes - calendarStartMinutes;
-    const timedEvents: TimedEvent[] = dayEvents
-      .map((event, order) => {
-        const start = Math.max(
-          0,
-          getMinutes(event.startTime) - calendarStartMinutes
-        );
-        let end = Math.min(
-          visibleDuration,
-          getMinutes(event.endTime) - calendarStartMinutes
-        );
-        if (end <= start) end = start + 15;
-        return { event, start, end, order };
-      })
-      .sort((a, b) => a.start - b.start || a.end - b.end || a.order - b.order);
-
     const styles = new Map<(typeof dayEvents)[number], OverlapStyle>();
-    let nextAvailableTop = 0;
-    let hasPreviousCard = false;
-    const cardGap = 6;
-    let contentHeight =
-      ((calendarEndMinutes - calendarStartMinutes) / 15 + 1) * SLOT_HEIGHT;
-    timedEvents.forEach((timedEvent) => {
-      const cardTop = getCardStyle(
-        timedEvent.event.startTime,
-        timedEvent.event.endTime
-      ).top;
-      const top = Math.max(
-        cardTop,
-        nextAvailableTop + (hasPreviousCard ? cardGap : 0)
+    const eventsByTimeSlot = new Map<number, (typeof dayEvents)[number][]>();
+    dayEvents.forEach((event) => {
+      const start = Math.max(
+        0,
+        getMinutes(event.startTime) - calendarStartMinutes
       );
-      nextAvailableTop = top + SESSION_CARD_HEIGHT;
-      hasPreviousCard = true;
-      contentHeight = Math.max(contentHeight, nextAvailableTop);
-
-      const count = timedEvents.filter(
-        (other) =>
-          timedEvent.start < other.end && other.start < timedEvent.end
-      ).length;
-      styles.set(timedEvent.event, {
-        left: "0%",
-        width: "100%",
-        top,
-        isOverlapping: count > 1,
-        count,
-      });
+      const slotIndex = Math.min(
+        timeSlotHeights.length - 1,
+        Math.floor(start / 15)
+      );
+      const slotEvents = eventsByTimeSlot.get(slotIndex) || [];
+      slotEvents.push(event);
+      eventsByTimeSlot.set(slotIndex, slotEvents);
     });
 
-    return { styles, contentHeight };
+    eventsByTimeSlot.forEach((slotEvents, slotIndex) => {
+      slotEvents
+        .sort(
+          (a, b) =>
+            getMinutes(a.startTime) - getMinutes(b.startTime) ||
+            getMinutes(a.endTime) - getMinutes(b.endTime)
+        )
+        .forEach((event, index) => {
+          styles.set(event, {
+            left: "0%",
+            width: "100%",
+            top:
+              timeSlotPositions[slotIndex] +
+              index * (SESSION_CARD_HEIGHT + SESSION_CARD_GAP),
+            count: slotEvents.length,
+          });
+        });
+    });
+
+    return { styles, contentHeight: timeGridContentHeight };
   };
 
   const CALENDAR_START = "09:00";
@@ -882,35 +863,107 @@ const AgendaContent = () => {
     return slots;
   }, [calendarStartMinutes, calendarEndMinutes]);
 
-  const getCardStyle = (startTime: string, endTime: string) => {
-    const start = getMinutes(startTime);
-    const end = getMinutes(endTime);
+  const SLOT_MINUTES = 15;
+  const getVisibleEventsForDay = (dayIndex: number) =>
+    events.filter((ev) => {
+      if (ev.dayIndex !== dayIndex) return false;
+      if (
+        paymentFilter !== "All" &&
+        ev.paymentStatus.toLowerCase() !== paymentFilter.toLowerCase()
+      )
+        return false;
+      if (patientTypeFilter !== "All" && ev.patientType !== patientTypeFilter)
+        return false;
+      if (
+        sessionTypeFilter !== "All" &&
+        !matchesSessionTypeFilter(ev, sessionTypeFilter)
+      )
+        return false;
+      if (
+        sessionStatusFilter !== "All" &&
+        ev.sessionStatus.toLowerCase() !== sessionStatusFilter.toLowerCase()
+      )
+        return false;
 
-    let startRel = Math.max(0, start - calendarStartMinutes);
-    let endRel = Math.min(
-      calendarEndMinutes - calendarStartMinutes,
-      end - calendarStartMinutes
+      const evStart = getMinutes(ev.startTime);
+      const evEnd = getMinutes(ev.endTime);
+      return (
+        evEnd > calendarStartMinutes && evStart < calendarEndMinutes
+      );
+    });
+
+  const timeSlotHeights = Array.from(
+    { length: timeSlots.length - 1 },
+    () => SLOT_HEIGHT
+  );
+  weekDays.forEach((_, dayIndex) => {
+    const appointmentCounts = Array.from(
+      { length: timeSlotHeights.length },
+      () => 0
     );
+    getVisibleEventsForDay(dayIndex).forEach((event) => {
+      const start = Math.max(
+        0,
+        getMinutes(event.startTime) - calendarStartMinutes
+      );
+      const slotIndex = Math.min(
+        timeSlotHeights.length - 1,
+        Math.floor(start / SLOT_MINUTES)
+      );
+      appointmentCounts[slotIndex] += 1;
+    });
 
-    const top = (startRel / 15) * SLOT_HEIGHT;
-    const duration = endRel > startRel ? endRel - startRel : 15;
-    const height = Math.max((duration / 15) * SLOT_HEIGHT, SLOT_HEIGHT);
+    appointmentCounts.forEach((count, slotIndex) => {
+      const stackHeight =
+        count * (SESSION_CARD_HEIGHT + SESSION_CARD_GAP);
+      timeSlotHeights[slotIndex] = Math.max(
+        timeSlotHeights[slotIndex],
+        stackHeight
+      );
+    });
+  });
 
-    return {
-      top,
-      height,
-    };
+  const timeSlotPositions = [0];
+  timeSlotHeights.forEach((height) => {
+    timeSlotPositions.push(timeSlotPositions[timeSlotPositions.length - 1] + height);
+  });
+  const visibleDuration = calendarEndMinutes - calendarStartMinutes;
+  const timeGridContentHeight =
+    timeSlotPositions[timeSlotPositions.length - 1] + SLOT_HEIGHT;
+
+  const getCalendarYForMinutes = (minutes: number) => {
+    const relativeMinutes = Math.max(
+      0,
+      Math.min(visibleDuration, minutes - calendarStartMinutes)
+    );
+    if (relativeMinutes >= visibleDuration) {
+      return timeSlotPositions[timeSlotPositions.length - 1];
+    }
+
+    const slotIndex = Math.floor(relativeMinutes / SLOT_MINUTES);
+    const minutesIntoSlot = relativeMinutes - slotIndex * SLOT_MINUTES;
+    return (
+      timeSlotPositions[slotIndex] +
+      (minutesIntoSlot / SLOT_MINUTES) * timeSlotHeights[slotIndex]
+    );
+  };
+
+  const getCalendarSlotIndexForY = (y: number) => {
+    const boundedY = Math.max(
+      0,
+      Math.min(y, timeSlotPositions[timeSlotPositions.length - 1])
+    );
+    const slotIndex = timeSlotHeights.findIndex(
+      (_, index) => boundedY < timeSlotPositions[index + 1]
+    );
+    return slotIndex === -1 ? timeSlotHeights.length - 1 : slotIndex;
   };
 
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const SLOT_MINUTES = 15;
-
-  const nowRel = nowMinutes - calendarStartMinutes;
   const isNowInBounds =
     nowMinutes >= calendarStartMinutes && nowMinutes <= calendarEndMinutes;
 
-  const lineTop = (nowRel / SLOT_MINUTES) * SLOT_HEIGHT;
+  const lineTop = getCalendarYForMinutes(nowMinutes);
 
   const currentTimeText = `${String(now.getHours()).padStart(2, "0")}:${String(
     now.getMinutes()
@@ -1320,13 +1373,36 @@ const AgendaContent = () => {
             <div className="agd-grid-body">
               <div className="agd-time-column">
                 {timeSlots.map((time, index) => (
-                  <span key={index} className="agd-time-label">
+                  <span
+                    key={index}
+                    className="agd-time-label"
+                    style={{
+                      height: `${timeSlotHeights[index] ?? SLOT_HEIGHT}px`,
+                      flexShrink: 0,
+                    }}
+                  >
                     {time}
                   </span>
                 ))}
               </div>
 
               <div className="agd-days-grid">
+                {timeSlots
+                  .filter(
+                    (time) =>
+                      getMinutes(time) > calendarStartMinutes &&
+                      getMinutes(time) % 60 === 0
+                  )
+                  .map((time) => (
+                    <div
+                      key={time}
+                      className="agd-hour-grid-line"
+                      style={{
+                        top: `${getCalendarYForMinutes(getMinutes(time))}px`,
+                      }}
+                    />
+                  ))}
+
                 {isNowInBounds && (
                   <div
                     className="agd-current-time-line"
@@ -1341,41 +1417,7 @@ const AgendaContent = () => {
                 )}
 
                 {weekDays.map((day, dIndex) => {
-                  const dayEvents = events.filter((ev) => {
-                    if (ev.dayIndex !== dIndex) return false;
-                    if (
-                      paymentFilter !== "All" &&
-                      ev.paymentStatus.toLowerCase() !==
-                      paymentFilter.toLowerCase()
-                    )
-                      return false;
-                    if (
-                      patientTypeFilter !== "All" &&
-                      ev.patientType !== patientTypeFilter
-                    )
-                      return false;
-                    if (
-                      sessionTypeFilter !== "All" &&
-                      !matchesSessionTypeFilter(ev, sessionTypeFilter)
-                    )
-                      return false;
-                    if (
-                      sessionStatusFilter !== "All" &&
-                      ev.sessionStatus.toLowerCase() !==
-                      sessionStatusFilter.toLowerCase()
-                    )
-                      return false;
-
-                    const evStart = getMinutes(ev.startTime);
-                    const evEnd = getMinutes(ev.endTime);
-                    if (
-                      evEnd <= calendarStartMinutes ||
-                      evStart >= calendarEndMinutes
-                    )
-                      return false;
-
-                    return true;
-                  });
+                  const dayEvents = getVisibleEventsForDay(dIndex);
                   const {
                     styles: overlapStyles,
                     contentHeight,
@@ -1385,13 +1427,7 @@ const AgendaContent = () => {
                     <div
                       key={dIndex}
                       className={day.columnClass}
-                      style={
-                        contentHeight >
-                          ((calendarEndMinutes - calendarStartMinutes) / 15 + 1) *
-                          SLOT_HEIGHT
-                          ? { minHeight: `${contentHeight}px` }
-                          : undefined
-                      }
+                      style={{ minHeight: `${contentHeight}px` }}
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.dataTransfer.dropEffect = "move";
@@ -1422,17 +1458,11 @@ const AgendaContent = () => {
                           const event = JSON.parse(rawData);
                           const rect = e.currentTarget.getBoundingClientRect();
                           const dropY = e.clientY - rect.top;
-                          const slotIndex = Math.floor(dropY / SLOT_HEIGHT);
-                          const maxSlotIndex =
-                            Math.floor(
-                              (calendarEndMinutes - calendarStartMinutes) / 15
-                            ) - 1;
-                          const clampedSlotIndex = Math.max(
-                            0,
-                            Math.min(slotIndex, maxSlotIndex)
-                          );
+                          const clampedSlotIndex =
+                            getCalendarSlotIndexForY(dropY);
                           const newStartMinutes =
-                            calendarStartMinutes + clampedSlotIndex * 15;
+                            calendarStartMinutes +
+                            clampedSlotIndex * SLOT_MINUTES;
 
                           const oldDuration =
                             getMinutes(event.endTime) -
@@ -1543,17 +1573,11 @@ const AgendaContent = () => {
                         if (copiedEvent) {
                           const rect = e.currentTarget.getBoundingClientRect();
                           const clicky = e.clientY - rect.top;
-                          const slotIndex = Math.floor(clicky / SLOT_HEIGHT);
-                          const maxSlotIndex =
-                            Math.floor(
-                              (calendarEndMinutes - calendarStartMinutes) / 15
-                            ) - 1;
-                          const clampedSlotIndex = Math.max(
-                            0,
-                            Math.min(slotIndex, maxSlotIndex)
-                          );
+                          const clampedSlotIndex =
+                            getCalendarSlotIndexForY(clicky);
                           const newStartMinutes =
-                            calendarStartMinutes + clampedSlotIndex * 15;
+                            calendarStartMinutes +
+                            clampedSlotIndex * SLOT_MINUTES;
                           const durationMinutes =
                             getMinutes(copiedEvent.endTime) -
                             getMinutes(copiedEvent.startTime);
@@ -1579,11 +1603,9 @@ const AgendaContent = () => {
                         const overlapStyle = overlapStyles.get(event) || {
                           left: "0%",
                           width: "100%",
-                          top: getCardStyle(
-                            event.startTime,
-                            event.endTime
-                          ).top,
-                          isOverlapping: false,
+                          top: getCalendarYForMinutes(
+                            getMinutes(event.startTime)
+                          ),
                           count: 1,
                         };
 
@@ -1610,7 +1632,7 @@ const AgendaContent = () => {
                               }`}
                             style={{
                               top: `${overlapStyle.top}px`,
-                              height: `${SESSION_CARD_HEIGHT}px`,
+                                height: `${SESSION_CARD_HEIGHT}px`,
                               // backgroundColor: '#FAE2C8',
                               backgroundColor:
                                 event.cardBackgroundColor || "#E5E7EB",

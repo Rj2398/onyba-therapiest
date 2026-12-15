@@ -2144,20 +2144,14 @@ span.dbt-subtext.session {
   border-right: none;
 }
 
-.agd-day-column::before {
-  content: "";
+.agd-hour-grid-line {
   position: absolute;
-  top: 0;
   left: 0;
   right: 0;
-  bottom: 0;
+  height: 1px;
+  background-color: #e2e8f0;
   pointer-events: none;
-  /* Har 136px (1 hour) par perfect solid horizontal border setup */
-  background-image: linear-gradient(to bottom,
-      transparent 135px,
-      #e2e8f0 135px,
-      #e2e8f0 136px);
-  background-size: 100% 136px;
+  z-index: 1;
 }
 
 .agd-current-time-line::after {
@@ -4611,7 +4605,7 @@ a.session-mode span {
   gap: 8px;
   background-color: #939a75;
   color: #ffffff;
-  padding: 6px 6px 6px 16px;
+  padding: 8px 8px 8px 8px;
   border-radius: 50px;
 }
 
@@ -9660,7 +9654,7 @@ div#accordionExample .accordion-item {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  overflow-y: auto;
+  overflow: auto;
   align-content: start;
 }
 

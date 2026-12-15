@@ -156,6 +156,89 @@ const formatStatus = (status?: string) => {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
+const renderOnyAiSummary = (summary: string) => {
+  const blocks: React.ReactNode[] = [];
+  let listItems: React.ReactNode[] = [];
+
+  const renderInline = (text: string, key: string) =>
+    text.split(/(\*\*.+?\*\*)/g).map((part, index) =>
+      part.startsWith("**") && part.endsWith("**") ? (
+        <strong key={`${key}-${index}`}>{part.slice(2, -2)}</strong>
+      ) : (
+        part
+      )
+    );
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul key={`list-${blocks.length}`} className="ony-summary-v2-bullet-list">
+        {listItems}
+      </ul>
+    );
+    listItems = [];
+  };
+
+  summary.split(/\r?\n/).forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      return;
+    }
+
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    if (heading) {
+      flushList();
+      blocks.push(
+        <h4
+          key={`heading-${index}`}
+          style={{ fontSize: "16px", fontWeight: 600, margin: "0 0 12px" }}
+        >
+          {renderInline(heading[1], `heading-${index}`)}
+        </h4>
+      );
+      return;
+    }
+
+    const listItem = line.match(/^[-*]\s+(.+)$/);
+    if (listItem) {
+      listItems.push(
+        <li key={`item-${index}`}>
+          {renderInline(listItem[1], `item-${index}`)}
+        </li>
+      );
+      return;
+    }
+
+    flushList();
+    const sectionLabel = line.match(/^\*\*(.+?)\*\*:?$/);
+    if (sectionLabel) {
+      blocks.push(
+        <h5
+          key={`label-${index}`}
+          style={{
+            fontSize: "14.5px",
+            fontWeight: 600,
+            margin: "12px 0 6px",
+          }}
+        >
+          {sectionLabel[1].replace(/:$/, "")}
+        </h5>
+      );
+      return;
+    }
+
+    blocks.push(
+      <p key={`paragraph-${index}`} style={{ margin: "0 0 8px", lineHeight: 1.6 }}>
+        {renderInline(line, `paragraph-${index}`)}
+      </p>
+    );
+  });
+
+  flushList();
+  return blocks;
+};
+
 
 const INTAKE_QUESTION_LABELS: Record<string, string> = {
   booking_session_reason: "Why are you booking this session?",
@@ -301,6 +384,8 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     }
     if (isRejoinParam) {
       params.set("is_rejoin", "true");
+    } else {
+      params.delete("is_rejoin");
     }
     return `/video-confrenece?${params.toString()}`;
   };
@@ -365,7 +450,12 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   const [isSendingConsent, setIsSendingConsent] = useState<boolean>(false);
 
   const isOnline = sessionData?.session_mode?.toLowerCase() === "online";
-  const isStartedCall = Boolean(sessionData?.is_started_call);
+  const isStartedCall =
+    sessionData?.is_started_call === true ||
+    sessionData?.is_started_call === 1 ||
+    ["1", "true"].includes(
+      String(sessionData?.is_started_call ?? "").toLowerCase().trim()
+    );
   const canReschedule = Boolean(sessionData?.can_reschedule);
   const rawStatus = (
     sessionData?.session_status ||
@@ -476,6 +566,10 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   const isServiceSelectionDisabled =
     isAdditionalPaymentRequested ||
     (serviceEditStartsAt !== null && serviceWindowTime < serviceEditStartsAt);
+  const canAddSessionNotesAndTasks =
+    sessionStart !== null && serviceWindowTime >= sessionStart.getTime();
+  const hasSessionStarted = () =>
+    sessionStart !== null && Date.now() >= sessionStart.getTime();
 
   const [serviceList, setServiceList] = useState<{ id: any; name: string }[]>(
     []
@@ -841,111 +935,255 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     setIsAddingSelectedServices(false);
   };
 
+  // const handleRequestAdditionalPayment = async () => {
+  //   const effectiveSessionId =
+  //     session_id ||
+  //     sessionData?.id ||
+  //     sessionData?.therapy_session_id ||
+  //     sessionData?.patient_id;
+
+  //   if (!effectiveSessionId) {
+  //     toast.error("Session ID not found.");
+  //     return;
+  //   }
+
+  //   const pDetails = Array.isArray(sessionData?.payment_details)
+  //     ? sessionData.payment_details[0]
+  //     : sessionData?.payment_details;
+
+  //   const addServices =
+  //     pDetails?.additional_services &&
+  //       Array.isArray(pDetails.additional_services) &&
+  //       pDetails.additional_services.length > 0
+  //       ? pDetails.additional_services
+  //       : Array.isArray(sessionData?.additional_services) &&
+  //         sessionData.additional_services.length > 0
+  //         ? sessionData.additional_services
+  //         : [];
+
+  //   const mainServiceId = sessionData?.service_id ?? selectedServiceId;
+  //   const serviceIds: any[] = [
+  //     ...addServices.map((srv: any) => srv.service_id ?? srv.id),
+  //     ...selectedAllServiceIds,
+  //     mainServiceId,
+  //   ].filter((id: any) => id !== undefined && id !== null && id !== "");
+  //   const uniqueServiceIds = Array.from(
+  //     new Map(serviceIds.map((id: any) => [String(id), id])).values()
+  //   );
+
+  //   const formattedServiceIds = uniqueServiceIds.map((id: any) =>
+  //     typeof id === "number" ? id : Number(id) || id
+  //   );
+
+  //   if (formattedServiceIds.length === 0) {
+  //     toast.error("No service selected for payment request.");
+  //     return;
+  //   }
+
+  //   const additionalServicePrices = new Map<
+  //     string,
+  //     number
+  //   >();
+
+  //   addServices.forEach((srv: any) => {
+  //     const id = String(
+  //       srv.service_id ?? srv.id ?? srv.service_name ?? srv.name
+  //     );
+  //     const rawPrice =
+  //       srv.service_price ?? srv.price ?? srv.amount ?? srv.session_amount;
+  //     const price = parseFloat(String(rawPrice ?? "0"));
+
+  //     if (!additionalServicePrices.has(id) && !isNaN(price) && price > 0) {
+  //       additionalServicePrices.set(id, price);
+  //     }
+  //   });
+
+  //   selectedAllServiceIds.forEach((serviceId) => {
+  //     const selectedService = allServices.find(
+  //       (service) => String(service.id) === String(serviceId)
+  //     );
+  //     if (!selectedService) return;
+
+  //     const rawPrice =
+  //       selectedService.service_price;
+  //     const price = parseFloat(String(rawPrice ?? "0"));
+  //     const id = String(selectedService.id);
+
+  //     if (!additionalServicePrices.has(id) && !isNaN(price) && price > 0) {
+  //       additionalServicePrices.set(id, price);
+  //     }
+  //   });
+
+  //   let totalAmount = Array.from(additionalServicePrices.values()).reduce(
+  //     (acc, price) => acc + price,
+  //     0
+  //   );
+
+  //   if (totalAmount === 0) {
+  //     const basePrice = parseFloat(
+  //       pDetails?.session_amount || sessionData?.session_price || "0"
+  //     );
+  //     totalAmount = isNaN(basePrice) ? 50 : basePrice;
+  //   }
+
+  //   setIsRequestingPayment(true);
+  //   try {
+  //     toast.loading("Sending payment request...", { id: "req-payment" });
+
+  //     const response = await requestApi({
+  //       endpoint: "additional-payment-request",
+  //       method: "POST",
+  //       data: {
+  //         therapy_session_id: String(effectiveSessionId),
+  //         service_id: formattedServiceIds,
+  //         amount: totalAmount,
+  //       },
+  //     });
+
+  //     toast.dismiss("req-payment");
+  //     if (
+  //       response &&
+  //       (response.success === true ||
+  //         response.code === 200 ||
+  //         response.status === true)
+  //     ) {
+  //       toast.success(
+  //         response.message || "Additional payment requested successfully."
+  //       );
+  //       await fetchSessionDetails();
+  //     } else {
+  //       toast.error(
+  //         response?.message || "Failed to request additional payment."
+  //       );
+  //     }
+  //   } catch (err: any) {
+  //     toast.dismiss("req-payment");
+  //     console.error("Error requesting additional payment:", err);
+  //     toast.error(
+  //       err?.response?.data?.message ||
+  //       err?.message ||
+  //       "Error requesting additional payment."
+  //     );
+  //   } finally {
+  //     setIsRequestingPayment(false);
+  //     window.close();
+  //   }
+  // };
+
+
   const handleRequestAdditionalPayment = async () => {
-    const effectiveSessionId =
-      session_id ||
-      sessionData?.id ||
-      sessionData?.therapy_session_id ||
-      sessionData?.patient_id;
+  const effectiveSessionId =
+    session_id ||
+    sessionData?.id ||
+    sessionData?.therapy_session_id;
 
-    if (!effectiveSessionId) {
-      toast.error("Session ID not found.");
-      return;
-    }
+  if (!effectiveSessionId) {
+    toast.error("Session ID not found.");
+    return;
+  }
 
-    const pDetails = Array.isArray(sessionData?.payment_details)
-      ? sessionData.payment_details[0]
-      : sessionData?.payment_details;
+  // Only All Services dropdown selections / previously added services
+  const selectedServices = displayedAdditionalServices;
 
-    const addServices =
-      pDetails?.additional_services &&
-        Array.isArray(pDetails.additional_services) &&
-        pDetails.additional_services.length > 0
-        ? pDetails.additional_services
-        : Array.isArray(sessionData?.additional_services) &&
-          sessionData.additional_services.length > 0
-          ? sessionData.additional_services
-          : [];
+  if (selectedServices.length === 0) {
+    toast.error("Please select at least one additional service.");
+    return;
+  }
 
-    let serviceIds: any[] = addServices
-      .map((srv: any) => srv.service_id ?? srv.id)
-      .filter((id: any) => id !== undefined && id !== null);
+  // Only selected additional service IDs
+  const formattedServiceIds = Array.from(
+    new Set(
+      selectedServices
+        .map((service: any) => service.id ?? service.service_id)
+        .filter(
+          (id: any) => id !== undefined && id !== null && id !== ""
+        )
+        .map((id: any) => Number(id) || id)
+    )
+  );
 
-    if (serviceIds.length === 0) {
-      const mainId = sessionData?.service_id || selectedServiceId;
-      if (mainId !== undefined && mainId !== null && mainId !== "") {
-        serviceIds.push(mainId);
-      }
-    }
+  if (formattedServiceIds.length === 0) {
+    toast.error("No additional service selected.");
+    return;
+  }
 
-    const formattedServiceIds = serviceIds.map((id: any) =>
-      typeof id === "number" ? id : Number(id) || id
-    );
+  // Calculate sum of selected services only
+  const totalAmount = selectedServices.reduce(
+    (total: number, service: any) => {
+      const rawPrice =
+        service.service_price ??
+        service.price ??
+        service.amount ??
+        service.session_amount ??
+        0;
 
-    if (formattedServiceIds.length === 0) {
-      toast.error("No service selected for payment request.");
-      return;
-    }
-
-    let totalAmount = 0;
-    if (addServices.length > 0) {
-      totalAmount = addServices.reduce((acc: number, srv: any) => {
-        const price = parseFloat(srv.service_price || srv.price || 0);
-        return acc + (isNaN(price) ? 0 : price);
-      }, 0);
-    }
-
-    if (totalAmount === 0) {
-      const basePrice = parseFloat(
-        pDetails?.session_amount || sessionData?.session_price || "0"
+      const price = Number(
+        String(rawPrice).replace(/[^\d.-]/g, "")
       );
-      totalAmount = isNaN(basePrice) ? 50 : basePrice;
-    }
 
-    setIsRequestingPayment(true);
-    try {
-      toast.loading("Sending payment request...", { id: "req-payment" });
+      return total + (Number.isFinite(price) ? price : 0);
+    },
+    0
+  );
 
-      const response = await requestApi({
-        endpoint: "additional-payment-request",
-        method: "POST",
-        data: {
-          therapy_session_id: String(effectiveSessionId),
-          service_id: formattedServiceIds,
-          amount: totalAmount,
-        },
-      });
+  if (totalAmount <= 0) {
+    toast.error("Selected services have an invalid amount.");
+    return;
+  }
 
-      toast.dismiss("req-payment");
-      if (
-        response &&
-        (response.success === true ||
-          response.code === 200 ||
-          response.status === true)
-      ) {
-        toast.success(
-          response.message || "Additional payment requested successfully."
-        );
-        await fetchSessionDetails();
-      } else {
-        toast.error(
-          response?.message || "Failed to request additional payment."
-        );
-      }
-    } catch (err: any) {
-      toast.dismiss("req-payment");
-      console.error("Error requesting additional payment:", err);
+  setIsRequestingPayment(true);
+
+  try {
+    toast.loading("Sending payment request...", {
+      id: "req-payment",
+    });
+
+    const response = await requestApi({
+      endpoint: "additional-payment-request",
+      method: "POST",
+      data: {
+        therapy_session_id: String(effectiveSessionId),
+        service_id: formattedServiceIds,
+        amount: Number(totalAmount.toFixed(2)),
+      },
+    });
+
+    toast.dismiss("req-payment");
+
+    if (
+      response &&
+      (
+        response.success === true ||
+        response.code === 200 ||
+        response.status === true
+      )
+    ) {
+      toast.success(
+        response.message ||
+          "Additional payment requested successfully."
+      );
+
+      await fetchSessionDetails(effectiveSessionId);
+    } else {
       toast.error(
-        err?.response?.data?.message ||
+        response?.message ||
+          "Failed to request additional payment."
+      );
+    }
+  } catch (err: any) {
+    toast.dismiss("req-payment");
+
+    console.error("Error requesting additional payment:", err);
+
+    toast.error(
+      err?.response?.data?.message ||
         err?.message ||
         "Error requesting additional payment."
-      );
-    } finally {
-      setIsRequestingPayment(false);
-      window.close();
-    }
-  };
-
+    );
+  } finally {
+    setIsRequestingPayment(false);
+  }
+};
   useEffect(() => {
     if (sessionData?.service_id) {
       setSelectedServiceId(sessionData.service_id);
@@ -1211,6 +1449,11 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   };
 
   const handleOpenTaskModal = () => {
+    if (!hasSessionStarted()) {
+      toast.error("Tasks can only be added during or after the session.");
+      return;
+    }
+
     setTaskInput("");
     setShowTaskModal(true);
   };
@@ -1223,6 +1466,10 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
   const handleSaveTask = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!hasSessionStarted()) {
+      toast.error("Tasks can only be added during or after the session.");
+      return;
+    }
     if (!taskInput || !taskInput.trim()) {
       toast.error("Please enter task details");
       return;
@@ -1430,6 +1677,11 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
 
   const handleSubmitNotes = async (type: "private" | "public") => {
+    if (!hasSessionStarted()) {
+      toast.error("Notes can only be added during or after the session.");
+      return;
+    }
+
     const notesText = type === "private" ? privateNotes : publicNotes;
     if (type === "private") setSavingPrivateNotes(true);
     else setSavingPublicNotes(true);
@@ -1644,20 +1896,35 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
       (selectedId) => String(selectedId) === String(service.id)
     )
   );
-  const displayedAdditionalServices = [
-    ...currentAdditionalServices,
-    ...selectedServicesForDisplay.filter(
-      (selectedService) =>
-        !currentAdditionalServices.some(
-          (service: any) =>
-            String(service.service_id ?? service.id) ===
-            String(selectedService.id) ||
-            String(service.service_name || service.name || "").toLowerCase() ===
-            selectedService.name.toLowerCase()
-        )
-    ),
-  ];
+  // const displayedAdditionalServices = [
+  //   ...currentAdditionalServices,
+  //   ...selectedServicesForDisplay.filter(
+  //     (selectedService) =>
+  //       !currentAdditionalServices.some(
+  //         (service: any) =>
+  //           String(service.service_id ?? service.id) ===
+  //           String(selectedService.id) ||
+  //           String(service.service_name || service.name || "").toLowerCase() ===
+  //           selectedService.name.toLowerCase()
+  //       )
+  //   ),
+  // ];
 
+
+  const displayedAdditionalServices = allServices.filter((service) => {
+  const isCurrentlySelected = selectedAllServiceIds.some(
+    (id) => String(id) === String(service.id)
+  );
+
+  const isAlreadyAdded = currentAdditionalServices.some(
+    (added: any) =>
+      String(added.service_id ?? added.id) === String(service.id) ||
+      String(added.service_name || added.name || "").toLowerCase().trim() ===
+        service.name.toLowerCase().trim()
+  );
+
+  return isCurrentlySelected || isAlreadyAdded;
+});
   return (
     <>
       <main className="gl-content-body">
@@ -2167,41 +2434,9 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       <div className="ps-sessions-inner-box">
                         {(() => {
                           const listToRender =
-                            Array.isArray(sessionData?.previous_sessions) &&
-                              sessionData.previous_sessions.length > 0
+                            Array.isArray(sessionData?.previous_sessions)
                               ? sessionData.previous_sessions
-                              : [
-                                {
-                                  id: 1,
-                                  name: "Session 1",
-                                  date: "May 20, 2026",
-                                  details: "Anxiety & work stress",
-                                },
-                                {
-                                  id: 2,
-                                  name: "Session 2",
-                                  date: "May 22, 2026",
-                                  details: "Anxiety & work stress",
-                                },
-                                {
-                                  id: 3,
-                                  name: "Session 3",
-                                  date: "May 24, 2026",
-                                  details: "Anxiety & work stress",
-                                },
-                                {
-                                  id: 4,
-                                  name: "Session 4",
-                                  date: "May 26, 2026",
-                                  details: "Anxiety & work stress",
-                                },
-                                {
-                                  id: 5,
-                                  name: "Session 5",
-                                  date: "May 30, 2026",
-                                  details: "Depression",
-                                },
-                              ];
+                              : [];
 
                           const filtered = listToRender.filter((item: any) => {
                             if (!prevSessionSearch.trim()) return true;
@@ -2220,8 +2455,10 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
                           if (filtered.length === 0) {
                             return (
-                              <div className="p-3 text-muted">
-                                No sessions match your search.
+                              <div className="p-3 text-muted text-center">
+                                {listToRender.length === 0
+                                  ? "No previous sessions available."
+                                  : "No sessions match your search."}
                               </div>
                             );
                           }
@@ -2517,9 +2754,12 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
               </div>
 
               <div className="ony-summary-v2-content-card">
-                {sessionData?.ai_summary ? (
+                {sessionData?.ai_summary
+                 ? (
                   typeof sessionData.ai_summary === "string" ? (
-                    <p className="p-3 mb-0">{sessionData.ai_summary}</p>
+                    <div className="p-3">
+                      {renderOnyAiSummary(sessionData.ai_summary)}
+                    </div>
                   ) : Array.isArray(sessionData.ai_summary) ? (
                     <ul className="ony-summary-v2-bullet-list">
                       {sessionData.ai_summary.map((item: any, idx: number) => (
@@ -3455,6 +3695,13 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                   </div>
                 )}
 
+                {!canAddSessionNotesAndTasks && (
+                  <p className="text-muted small mb-3" role="status">
+                    Notes and tasks are available from the scheduled session
+                    start time.
+                  </p>
+                )}
+
                 <div className="ps-part3-section-block">
                   <div className="ps-part3-block-header">
                     <div className="ps-part3-header-main">
@@ -3475,7 +3722,14 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       type="button"
                       className="edit-icon-patients btn btn-link p-0 border-0 text-decoration-none"
                       onClick={() => handleSubmitNotes("private")}
-                      disabled={savingPrivateNotes}
+                      disabled={
+                        savingPrivateNotes || !canAddSessionNotesAndTasks
+                      }
+                      title={
+                        canAddSessionNotesAndTasks
+                          ? undefined
+                          : "Available from the scheduled session start time."
+                      }
                     >
                       <img src="images/edit-icon.svg" alt="" />
                       {savingPrivateNotes ? "Saving..." : "Save"}
@@ -3487,6 +3741,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       className="ps-part3-input-field"
                       value={privateNotes}
                       onChange={(e) => setPrivateNotes(e.target.value)}
+                      disabled={!canAddSessionNotesAndTasks}
                     />
                     <div className="ps-part3-corner-icon ps-part3-color-maroon">
                       <svg viewBox="0 0 24 24">
@@ -3522,7 +3777,12 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     type="button"
                     className="edit-icon-patients btn btn-link p-0 border-0 text-decoration-none"
                     onClick={() => handleSubmitNotes("public")}
-                    disabled={savingPublicNotes}
+                    disabled={savingPublicNotes || !canAddSessionNotesAndTasks}
+                    title={
+                      canAddSessionNotesAndTasks
+                        ? undefined
+                        : "Available from the scheduled session start time."
+                    }
                   >
                     <img src="images/edit-icon.svg" alt="" />
                     {savingPublicNotes ? "Saving..." : "Save"}
@@ -3534,6 +3794,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     className="ps-part3-input-field"
                     value={publicNotes}
                     onChange={(e) => setPublicNotes(e.target.value)}
+                    disabled={!canAddSessionNotesAndTasks}
                   />
                   <div className="ps-part3-corner-icon ps-part3-color-maroon">
                     <svg viewBox="0 0 24 24">
@@ -3563,6 +3824,12 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       className="ps-part4-add-btn"
                       aria-label="Add Task"
                       onClick={handleOpenTaskModal}
+                      disabled={!canAddSessionNotesAndTasks}
+                      title={
+                        canAddSessionNotesAndTasks
+                          ? undefined
+                          : "Available from the scheduled session start time."
+                      }
                     >
                       <svg viewBox="0 0 24 24">
                         <path
@@ -3886,6 +4153,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       placeholder="Enter task details..."
                       value={taskInput}
                       onChange={(e) => setTaskInput(e.target.value)}
+                      disabled={!canAddSessionNotesAndTasks}
                       autoFocus
                       required
                     />
@@ -3906,7 +4174,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       backgroundColor: "#800020",
                       borderColor: "#800020",
                     }}
-                    disabled={isSavingTask}
+                    disabled={isSavingTask || !canAddSessionNotesAndTasks}
                   >
                     {isSavingTask ? "Saving..." : "Save"}
                   </button>
@@ -3927,6 +4195,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         onClose={() => setShowRescheduleModal(false)}
         sessionId={session_id}
         isReschedule={true}
+        onSubmit={() => fetchSessionDetails()}
       />
       <EndSession
         sessionId={session_id || undefined}

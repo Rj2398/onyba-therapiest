@@ -105,14 +105,14 @@ export const requestApi = async ({
     url: endpoint.startsWith("/api/")
       ? endpoint
       : isProxy
-      ? `/api/${cleanEndpoint}`
-      : endpoint,
+        ? `/api/${cleanEndpoint}`
+        : endpoint,
     method: upperMethod as Method,
     headers: isForm
       ? {}
       : {
-          "Content-Type": "application/json",
-        },
+        "Content-Type": "application/json",
+      },
   };
 
   if (isProxy) {

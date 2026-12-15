@@ -47,6 +47,8 @@ interface PatientDetails {
   partner_email?: string | null;
   partner_phone?: string | null;
   insurance_company?: string | null;
+  is_aisummary?: boolean | string | null;
+  ai_summary?: unknown;
 }
 
 interface SessionItem {
@@ -65,6 +67,7 @@ interface SessionItem {
   payment_type: string | null;
   status?: string;
  payment_status?: string;
+
  
 }
 
@@ -287,6 +290,8 @@ const PatientProfile = () => {
               </svg>
               Back to patients
             </a>
+           {(patientInfo?.is_aisummary === true ||
+             patientInfo?.is_aisummary === "true") && (
             <button
               type="button"
               className="dbt-pcard-action-top"
@@ -294,7 +299,7 @@ const PatientProfile = () => {
               data-bs-target="#aiSummaryModal1"
             >
               View AI Chat Summary
-            </button>
+            </button>)}
           </div>
 
           {isLoading ? (
@@ -379,9 +384,21 @@ const PatientProfile = () => {
               </div>
 
               <div className="dbt-pcard-section dbt-pcard-details">
-                <div className="dbt-pcard-info-row">
+                {/* <div className="dbt-pcard-info-row">
                   Patient Type: <span>{patientInfo.patient_type ? (patientInfo.patient_type.charAt(0).toUpperCase() + patientInfo.patient_type.slice(1)) : "—"}</span>
-                </div>
+                </div> */}
+
+                <div className="dbt-pcard-info-row">
+                    Patient Type:{" "}
+                    <span>
+                      {patientInfo.patient_type === "in_clinic"
+                        ? "Clinic"
+                        : patientInfo.patient_type
+                          ? patientInfo.patient_type.charAt(0).toUpperCase() +
+                            patientInfo.patient_type.slice(1)
+                          : "—"}
+                    </span>
+                  </div>
                 <div className="dbt-pcard-info-row">
                   Phone No.-: {patientInfo.phone || "—"}
                 </div>
@@ -399,9 +416,9 @@ const PatientProfile = () => {
                     : "—"}
                   </span>
                 </div>
-                <div className="dbt-pcard-info-row">
+               {patientInfo.patient_type !== "in_clinic" && patientInfo.patient_type !== "online" && <div className="dbt-pcard-info-row">
                   Company -: <span>{patientInfo.company || patientInfo.insurance_company || "—"}</span>
-                </div>
+                </div>}
                 {patientInfo.therapy_type === "Couple" && (
                   <>
                     <div className="dbt-pcard-info-row" style={{ borderTop: "1px solid #eaeaea", paddingTop: "8px", marginTop: "4px" }}>
@@ -911,7 +928,7 @@ const PatientProfile = () => {
         </div>
       </main>
 
-      <ViewSummaryChatModal />
+      <ViewSummaryChatModal patientData={patientInfo ?? undefined} />
     </>
   );
 };

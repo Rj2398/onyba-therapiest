@@ -151,6 +151,9 @@ const MyProfile = () => {
   const [rejectionReson, setRessonForRej] = useState<string>("");
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [isUnderReviewModalOpen, setIsUnderReviewModalOpen] = useState(false);
+  // ========== SHIVM NEW CHANGES START ==========
+   const [isProfileUnderReview, setIsProfileUnderReview] = useState(false);
+// ========== SHIVM NEW CHANGES END ==========
   const [isApprovedModalOpen, setIsApprovedModalOpen] = useState(false);
   const [isRejectedModalOpen, setIsRejectedModalOpen] = useState(false);
 
@@ -593,17 +596,33 @@ const MyProfile = () => {
           setIsEmailVerified(!emailNull);
           setIsPhoneVerified(!phoneNull);
 
+          // if (Number(therapist.is_profile_completed) === 1) {
+          //   if (therapist.approval_status === "approved") {
+          //     router.push("/dashboard");
+          //     return;
+          //   } else if (therapist.approval_status === "rejected") {
+          //     setIsRejectedModalOpen(true);
+          //     setRessonForRej(therapist.reason_of_rejection)
+          //   } else {
+          //     setIsUnderReviewModalOpen(true);
+          //   }
+          // }
+
+          // ========== SHIVM NEW CHANGES START ==========
           if (Number(therapist.is_profile_completed) === 1) {
             if (therapist.approval_status === "approved") {
               router.push("/dashboard");
               return;
             } else if (therapist.approval_status === "rejected") {
+              setIsProfileUnderReview(false);
               setIsRejectedModalOpen(true);
-              setRessonForRej(therapist.reason_of_rejection)
+              setRessonForRej(therapist.reason_of_rejection);
             } else {
+              setIsProfileUnderReview(true);
               setIsUnderReviewModalOpen(true);
             }
           }
+// ========== SHIVM NEW CHANGES END ==========
         }
       } catch (err) {
         console.error("Error loading profile configuration data:", err);
@@ -1082,7 +1101,7 @@ const MyProfile = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isProfileUnderReview) return;
 
     if (validateForm()) {
       try {
@@ -1223,6 +1242,7 @@ const MyProfile = () => {
 
         if (response.success || response.status) {
           toast.success("Profile submitted successfully!");
+          setIsProfileUnderReview(true);
           // Trigger the submission popup
           setIsSubmitModalOpen(true);
         } else {
@@ -1521,7 +1541,7 @@ const MyProfile = () => {
                             zIndex: 5,
                             fontSize: "11px",
                             padding: "4px 8px",
-                            background: "#4F46E5",
+                            background: "#74505c",
                             border: "none",
                             borderRadius: "4px",
                             color: "#fff",
@@ -2690,12 +2710,21 @@ const MyProfile = () => {
             </section>
 
             <div className="mt-5">
-              <button
+              {/* <button
                 type="submit"
                 className="tp-btn-primary"
                 disabled={isSubmitting}
               >
                 {isSubmitting ? "Submitting..." : "Submit Profile for Review"}
+              </button> */}
+              <button
+                type="submit"
+                className="tp-btn-primary"
+                disabled={isSubmitting || isProfileUnderReview}
+              >
+                {isSubmitting
+                  ? "Submitting..."
+                  : "Submit Profile for Review"}
               </button>
             </div>
           </form>
@@ -2706,16 +2735,16 @@ const MyProfile = () => {
         isOpen={isSubmitModalOpen}
         onClose={() => {
           setIsSubmitModalOpen(false);
-          localStorage.clear();
-          router.push("/login");
+          // localStorage.clear();
+          // router.push("/login");
         }}
       />
       <ProfileUnderReviewPopup
         isOpen={isUnderReviewModalOpen}
         onClose={() => {
           setIsUnderReviewModalOpen(false);
-          localStorage.clear();
-          router.push("/login");
+          // localStorage.clear();
+          // router.push("/login");
         }}
       />
       <ProfileApproved

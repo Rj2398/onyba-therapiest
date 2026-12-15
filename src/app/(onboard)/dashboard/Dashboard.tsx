@@ -633,12 +633,14 @@ const Dashboard = () => {
                   </span>
                   <h2 className="dbt-heading-text">Upcoming Sessions</h2>
                 </div>
+               {upcomingSessions.length > 0 && (
                 <Link
                   href="/agenda?status=upcoming"
                   className="dbt-view-all-link"
                 >
                   View all <span className="dbt-arrow">&gt;</span>
                 </Link>
+               )}
               </div>
 
               <div
@@ -799,9 +801,11 @@ const Dashboard = () => {
                     <span className="dbt3-sub-heading-text">(Last 5)</span>
                   </h2>
                 </div>
-                <Link href="/earning" className="dbt-view-all-link">
-                  View all <span className="dbt-arrow">&gt;</span>
-                </Link>
+                { recentPayments.length > 0 &&(
+                  <Link href="/earning" className="dbt-view-all-link">
+                    View all <span className="dbt-arrow">&gt;</span>
+                  </Link>
+                )}
               </div>
 
               <table className="dbt-data-table">
@@ -956,12 +960,14 @@ const Dashboard = () => {
                     </span>
                   </h2>
                 </div>
+               { reservedSlots.length > 0 && (
                 <Link
                   href="/agenda?status=reserved"
                   className="dbt-view-all-link"
                 >
                   View all <span className="dbt-arrow">&gt;</span>
                 </Link>
+               )}
               </div>
 
               <table className="dbt-data-table">

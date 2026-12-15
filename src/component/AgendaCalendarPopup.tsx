@@ -1,5 +1,10 @@
 "use client";
-import React, { useEffect, useState, useMemo, useRef } from "react";
+import React, {
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+} from "react";
 import toast from "react-hot-toast";
 import { requestApi } from "@/src/utils/api";
 import { GiLegArmor } from "react-icons/gi";
@@ -63,7 +68,6 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
   onSubmit,
 }) => {
   const availabilityRequestRef = useRef(0);
-  const calendarBoxRef = useRef<HTMLDivElement>(null);
 
   // Remote Data State
   const [patientList, setPatientList] = useState<Patient[]>([]);
@@ -88,25 +92,9 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
 
   // Calendar State
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
-  const [calendarBoxHeight, setCalendarBoxHeight] = useState<number>();
   const [selectedDay, setSelectedDay] = useState<number | null>(() =>
     new Date().getDate()
   );
-
-  useEffect(() => {
-    if (!isOpen || !calendarBoxRef.current) return;
-
-    const calendarBox = calendarBoxRef.current;
-    const resizeObserver = new ResizeObserver(() => {
-      const height = Math.ceil(calendarBox.getBoundingClientRect().height);
-      setCalendarBoxHeight((currentHeight) =>
-        currentHeight === height ? currentHeight : height
-      );
-    });
-
-    resizeObserver.observe(calendarBox);
-    return () => resizeObserver.disconnect();
-  }, [isOpen]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -349,6 +337,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
         const formData = new FormData();
         formData.append("year_month", yearMonth);
         formData.append("patient_id", selectedPatientId);
+        formData.append("is_reschedule", isReschedule ? "1" : "0");
 
         const res = await requestApi({
           endpoint: "get-therapist-availability",
@@ -399,7 +388,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
     return () => {
       availabilityRequestRef.current++;
     };
-  }, [isOpen, year, month, selectedPatientId]);
+  }, [isOpen, year, month, selectedPatientId, isReschedule]);
 
   // Auto select valid slot when current day slots update
   // useEffect(() => {
@@ -574,8 +563,8 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
           (response.success || response.code === 200 || response.status)
         ) {
           toast.success("Appointment rescheduled successfully!");
-          if (onSubmit) onSubmit(response.data);
           onClose();
+          if (onSubmit) onSubmit(response.data);
         } else {
           toast.error(response?.message || "Failed to reschedule appointment");
         }
@@ -723,7 +712,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                   {/* Calendar Column */}
                   <div className="agd-popup-flex-col-left">
                     <label className="agd-popup-label">Pick a Date*</label>
-                    <div className="agd-popup-calendar-box" ref={calendarBoxRef}>
+                    <div className="agd-popup-calendar-box">
                       <div
                         className="agd-popup-calendar-nav"
                         style={{
@@ -914,9 +903,8 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                     <div
                       className="agd-popup-time-slots-container"
                       style={{
-                        height: calendarBoxHeight
-                          ? `${calendarBoxHeight}px`
-                          : undefined,
+                        height: "388px",
+                        boxSizing: "border-box",
                       }}
                     >
                       {isLoadingAvailability ? (

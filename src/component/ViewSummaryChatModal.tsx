@@ -1,6 +1,129 @@
 import React from 'react'
 
-const ViewSummaryChatModal = () => {
+interface ViewSummaryChatModalProps {
+  patientData?: {
+    ai_summary?: unknown;
+  };
+}
+
+const renderSummary = (summary: string) => {
+  const blocks: React.ReactNode[] = [];
+  let listItems: React.ReactNode[] = [];
+
+  const normalizedSummary = summary.replace(/\\n/g, '\n');
+
+  const renderInline = (text: string, key: string) =>
+    text.split(/(\*\*.+?\*\*)/g).map((part, index) =>
+      part.startsWith('**') && part.endsWith('**') ? (
+        <strong key={`${key}-${index}`}>{part.slice(2, -2)}</strong>
+      ) : (
+        part
+      )
+    );
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul key={`list-${blocks.length}`} className="ony-summary-v2-bullet-list">
+        {listItems}
+      </ul>
+    );
+    listItems = [];
+  };
+
+  normalizedSummary.split(/\r?\n/).forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      return;
+    }
+
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    if (heading) {
+      flushList();
+      blocks.push(
+        <h4
+          key={`heading-${index}`}
+          style={{ fontSize: '16px', fontWeight: 600, margin: '0 0 12px' }}
+        >
+          {renderInline(heading[1], `heading-${index}`)}
+        </h4>
+      );
+      return;
+    }
+
+    const listItem = line.match(/^[-*]\s+(.+)$/);
+    if (listItem) {
+      listItems.push(
+        <li key={`item-${index}`}>
+          {renderInline(listItem[1], `item-${index}`)}
+        </li>
+      );
+      return;
+    }
+
+    flushList();
+
+    const sectionLabel = line.match(/^\*\*(.+?):\*\*$/);
+    if (sectionLabel) {
+      blocks.push(
+        <h5
+          key={`label-${index}`}
+          style={{
+            fontSize: '14.5px',
+            fontWeight: 600,
+            margin: '12px 0 6px',
+          }}
+        >
+          {sectionLabel[1].replace(/:$/, '')}
+        </h5>
+      );
+      return;
+    }
+
+    const labelWithValue = line.match(/^\*\*(.+?):\*\*\s*(.*)$/);
+    if (labelWithValue) {
+      blocks.push(
+        <p
+          key={`label-value-${index}`}
+          style={{ margin: '0 0 8px', lineHeight: 1.6 }}
+        >
+          <strong>{labelWithValue[1]}:</strong>
+          {labelWithValue[2] ? ` ${labelWithValue[2]}` : ''}
+        </p>
+      );
+      return;
+    }
+
+    const isMainTitle =
+      index === normalizedSummary
+        .split(/\r?\n/)
+        .findIndex((item) => item.trim());
+
+    if (isMainTitle) {
+      blocks.push(
+        <h4
+          key={`title-${index}`}
+          style={{ fontSize: '16px', fontWeight: 600, margin: '0 0 12px' }}
+        >
+          {renderInline(line, `title-${index}`)}
+        </h4>
+      );
+      return;
+    }
+
+    blocks.push(
+      <p key={`paragraph-${index}`} style={{ margin: '0 0 8px', lineHeight: 1.6 }}>
+        {renderInline(line, `paragraph-${index}`)}
+      </p>
+    );
+  });
+
+  flushList();
+  return blocks;
+};
+
+const ViewSummaryChatModal = ({ patientData }: ViewSummaryChatModalProps) => {
   return (
     <>
       <div className="modal fade" id="aiSummaryModal1" tabIndex={-1} aria-labelledby="aiSummaryModalLabel" aria-hidden="true">
@@ -21,21 +144,48 @@ const ViewSummaryChatModal = () => {
 
             <div className="modal-body dbt-popup-body">
                 <div className="dbt-popup-inner-card">
-                    
-                    <div className="dbt-summary-section">
-                        <h6 className="dbt-summary-heading">Family & Emotional Pressure</h6>
-                        <p className="dbt-summary-text">
-                            The patient shared ongoing emotional pressure related to family expectations and personal responsibilities. They expressed feeling mentally exhausted from constantly trying to meet the expectations of others while neglecting personal emotional needs. The discussion highlighted feelings of guilt, fear of disappointing family members, and difficulty setting healthy boundaries in close relationships.
-                        </p>
+                    <div className="ony-summary-v2-content-card p-3">
+                        {patientData?.ai_summary ? (
+                            typeof patientData.ai_summary === 'string' ? (
+                                renderSummary(patientData.ai_summary)
+                            ) : Array.isArray(patientData.ai_summary) ? (
+                                <ul className="ony-summary-v2-bullet-list">
+                                    {patientData.ai_summary.map((item: unknown, idx: number) => (
+                                        <li key={idx}>
+                                            {typeof item === 'string' ? (
+                                                <p>{item}</p>
+                                            ) : (
+                                                <>
+                                                    <strong>
+                                                        {typeof item === 'object' && item !== null && 'title' in item && typeof item.title === 'string'
+                                                            ? item.title
+                                                            : typeof item === 'object' && item !== null && 'heading' in item && typeof item.heading === 'string'
+                                                              ? item.heading
+                                                              : `Point ${idx + 1}`}
+                                                    </strong>
+                                                    <p>
+                                                        {typeof item === 'object' && item !== null
+                                                            ? ('description' in item && typeof item.description === 'string'
+                                                                ? item.description
+                                                                : 'content' in item && typeof item.content === 'string'
+                                                                  ? item.content
+                                                                  : '')
+                                                            : ''}
+                                                    </p>
+                                                </>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="mb-0">
+                                    {JSON.stringify(patientData.ai_summary)}
+                                </p>
+                            )
+                        ) : (
+                            <p className="text-muted mb-0">No Ony AI summary available.</p>
+                        )}
                     </div>
-
-                    <div className="dbt-summary-section">
-                        <h6 className="dbt-summary-heading">Work-Related Anxiety</h6>
-                        <p className="dbt-summary-text">
-                            The patient described recurring anxiety triggered by workplace stress, overthinking, and performance pressure. They mentioned experiencing racing thoughts, difficulty relaxing after work hours, and occasional emotional shutdown during overwhelming situations. Breathing exercises and journaling introduced in the previous session were reported to be somewhat helpful in reducing immediate stress res howed positive engagement with mindfulness techniques and a willingness to continue practicing healthier coping strategies.
-                        </p>
-                    </div>
-
                 </div>
             </div>
 

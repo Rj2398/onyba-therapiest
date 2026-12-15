@@ -5,6 +5,7 @@ import React, { useState, useEffect, Suspense } from 'react'
 import EndSession from '../meetingmodal/EndSession';
 import { useAuth } from '@/src/app/UserProvider';
 import { Base_image_url } from '@/src/config';
+import { requestApi } from '@/src/utils/api';
 import NotificationDropdown from './NotificationDropdown';
 
 const languages = [
@@ -21,6 +22,32 @@ const languages = [
 
 ];
 
+const getPatientDisplayName = (data: unknown): string => {
+    if (!data || typeof data !== "object") return "";
+
+    const record = data as Record<string, unknown>;
+    const patient =
+        record.patient && typeof record.patient === "object"
+            ? (record.patient as Record<string, unknown>)
+            : record;
+    const fullName = [
+        patient.full_name,
+        patient.patient_name,
+        record.patient_name,
+        record.patientName,
+    ].find((value): value is string => typeof value === "string" && !!value.trim());
+    if (fullName) return fullName.trim();
+
+    const firstName = [patient.name, patient.first_name, patient.given_name].find(
+        (value): value is string => typeof value === "string" && !!value.trim()
+    );
+    const surname = [
+        patient.surname_one,
+        patient.last_name,
+        patient.surname,
+    ].find((value): value is string => typeof value === "string" && !!value.trim());
+    return [firstName, surname].filter(Boolean).join(" ").trim();
+};
 
 const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
     const pathname = usePathname()
@@ -32,6 +59,7 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
     const [isLanguageOpen, setIsLanguageOpen] = useState(false);
 
     const [joinedCallData, setJoinedCallData] = useState<any>(null);
+    const [storedPatientName, setStoredPatientName] = useState("");
     const [sessionDurationText, setSessionDurationText] = useState<string>("00:00:00");
     const [isTherapistCallEnded, setIsTherapistCallEnded] = useState<boolean>(false);
     const [isSessionFormLocked, setIsSessionFormLocked] = useState<boolean>(false);
@@ -69,6 +97,14 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
                 if (stored) {
                     setJoinedCallData(JSON.parse(stored));
                 }
+                const startSessionData =
+                    sessionStorage.getItem("start_session_data") ||
+                    localStorage.getItem("start_session_data");
+                if (startSessionData) {
+                    setStoredPatientName(
+                        getPatientDisplayName(JSON.parse(startSessionData))
+                    );
+                }
             } catch (e) { }
         };
 
@@ -77,6 +113,8 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
         const handleCallJoinedUpdate = (e: any) => {
             if (e?.detail) {
                 setJoinedCallData(e.detail);
+                const patientName = getPatientDisplayName(e.detail);
+                if (patientName) setStoredPatientName(patientName);
             } else {
                 loadCallData();
             }
@@ -116,13 +154,44 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
         return () => clearInterval(timerId);
     }, [joinedCallData?.started_at]);
 
-    const patientNameFromQuery = searchParams.get("patient_name");
+    const patientNameFromQuery =
+        searchParams.get("patient_name") ||
+        searchParams.get("patient") ||
+        searchParams.get("name");
     const headerPatientName =
-        (joinedCallData?.patient?.name
-            ? `${joinedCallData.patient.name} ${joinedCallData.patient.surname_one || ""}`.trim()
-            : null) ||
+        getPatientDisplayName(joinedCallData) ||
+        storedPatientName ||
         patientNameFromQuery ||
-        "John Carter";
+        "";
+
+    useEffect(() => {
+        if (
+            !sessionId ||
+            headerPatientName ||
+            (!pathname.includes("/back-to-calendar") &&
+                !pathname.includes("/video-confrenece"))
+        ) {
+            return;
+        }
+
+        let isActive = true;
+        requestApi({
+            endpoint: `get-session-details/${sessionId}`,
+            method: "POST",
+        })
+            .then((response) => {
+                const sessionData = response?.data?.data || response?.data || response;
+                const patientName = getPatientDisplayName(sessionData);
+                if (isActive && patientName) setStoredPatientName(patientName);
+            })
+            .catch((error) => {
+                console.error("Error fetching patient name for Header:", error);
+            });
+
+        return () => {
+            isActive = false;
+        };
+    }, [sessionId, headerPatientName, pathname]);
 
     const hideHeader = pathname.includes("/back-to-calendar") ||
         pathname.includes("/video-confrenece");
@@ -356,7 +425,7 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
                                     if (isSessionFormLocked) return;
                                     const params = new URLSearchParams(searchParams?.toString() || "");
                                     params.set("is_rejoin", "true");
-                                    window.open(`/final-back-to-agenda?${params.toString()}`, "_blank");
+                                    window.open(`/final-back-to-agenda?${params.toString()}`);
                                 }}
                             >
                                 View Filled Form

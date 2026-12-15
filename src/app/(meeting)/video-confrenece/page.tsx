@@ -288,7 +288,7 @@ const VideoConferenceContent: React.FC = () => {
       >
         <h2>The call has ended</h2>
         <p>Thank you for attending the session.</p>
-        <button
+        {/* <button
           onClick={handleRejoin}
           style={{
             marginTop: "16px",
@@ -300,7 +300,7 @@ const VideoConferenceContent: React.FC = () => {
           }}
         >
           Rejoin Call
-        </button>
+        </button> */}
       </div>
     );
   }
