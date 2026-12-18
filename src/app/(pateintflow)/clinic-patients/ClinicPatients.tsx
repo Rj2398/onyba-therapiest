@@ -6,6 +6,23 @@ import Link from 'next/link';
 import AgendaCalendarPopup from '@/src/component/AgendaCalendarPopup';
 import DateRangePicker from '@/src/component/DateRangePicker';
 import { requestApi } from '@/src/utils/api';
+import { Base_image_url } from '@/src/config';
+
+const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
+
+const getClinicPatientProfileImage = (profileImage?: string | null) => {
+    const imagePath = profileImage?.trim();
+    if (!imagePath) return DEFAULT_PROFILE_IMAGE;
+    if (/^https?:\/\//i.test(imagePath)) return imagePath;
+    return `${Base_image_url}${imagePath.replace(/^\/+/, "")}`;
+};
+
+const handleClinicPatientProfileImageError = (
+    event: React.SyntheticEvent<HTMLImageElement>
+) => {
+    event.currentTarget.onerror = null;
+    event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+};
 
 interface PatientItem {
     id: number;
@@ -25,6 +42,10 @@ interface PatientItem {
     total_sessions?: string | number;
     status?: string;
     is_active?: number | boolean;
+    client?: {
+        name?: string | null;
+        email?: string | null;
+    };
 }
 
 const ClinicPatients = () => {
@@ -224,9 +245,11 @@ const ClinicPatients = () => {
                                         const historyNo = patient.history_number ?? patient.historyNo ?? "—";
                                         const name = patient.name ?? patient.email?.split('@')[0] ?? "—";
                                         const ageStr = patient.age !== null && patient.age !== undefined ? `${patient.age} yrs` : "";
-                                        const avatar = patient.profile_image ?? patient.avatar ?? "/images/dash-user-icon.svg";
+                                        const avatar = getClinicPatientProfileImage(
+                                            patient.profile_image?.trim() || patient.avatar
+                                        );
                                         const dni = patient.doc_number ?? patient.dni ?? "—";
-                                        const insuranceCompany = patient.insurance_company ?? patient.insuranceCompany ?? patient.company ?? "—";
+                                        const insuranceCompany = patient?.client?.name || "—";
                                         const totalSessions = patient.total_sessions ?? patient.totalSessions ?? 0;
 
                                         let statusText = "Inactive";
@@ -241,7 +264,12 @@ const ClinicPatients = () => {
                                                 <td>{historyNo}</td>
 
                                                 <td>
-                                                    <img src={avatar} alt="User" className="dbt-avatar" />
+                                                    <img
+                                                        src={avatar}
+                                                        alt="User"
+                                                        className="dbt-avatar"
+                                                        onError={handleClinicPatientProfileImageError}
+                                                    />
                                                     <div className="dbt-profile-info">
                                                         <span className="dbt-name">{name}</span>
                                                         {ageStr && <span className="dbt-subtext">{ageStr}</span>}
@@ -249,7 +277,7 @@ const ClinicPatients = () => {
                                                 </td>
 
                                                 <td className="dbt4-regular-cell">{dni}</td>
-                                                <td className="dbt4-email-cell">{patient.email}</td>
+                                                <td className="dbt4-email-cell">{patient.email||"—"}</td>
                                                 <td className="dbt4-email-cell">{insuranceCompany}</td>
 
                                                 <td className="dbt4-regular-cell dbt4-center-text">

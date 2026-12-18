@@ -32,6 +32,23 @@ import {
 } from "firebase/firestore";
 import axios from "axios";
 
+const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
+
+const getVideoProfileImageUrl = (profileImage: unknown): string => {
+  let imagePath = "";
+  if (typeof profileImage === "string") {
+    imagePath = profileImage.trim();
+  } else if (profileImage && typeof profileImage === "object") {
+    const image = profileImage as Record<string, unknown>;
+    const source = image.url || image.src;
+    imagePath = typeof source === "string" ? source.trim() : "";
+  }
+
+  if (!imagePath) return DEFAULT_PROFILE_IMAGE;
+  if (/^(https?:\/\/|data:|\/)/i.test(imagePath)) return imagePath;
+  return `${Base_image_url}${imagePath}`;
+};
+
 export interface FirebaseChatMessage {
   id?: string;
   message?: string;
@@ -211,14 +228,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   // Get profile picture from localStorage loginUser
   const rawDoctorImg =
     parsedUser?.user?.profile_image || parsedUser?.profile_image;
-  const doctorProfileImgUrl = rawDoctorImg
-    ? rawDoctorImg.startsWith("http") ||
-      rawDoctorImg.startsWith("data:") ||
-      rawDoctorImg.startsWith("/")
-      ? rawDoctorImg
-      : `${Base_image_url}${rawDoctorImg.startsWith("/") ? "" : "/"
-      }${rawDoctorImg}`
-    : "/images/dash-user-icon.svg";
+  const doctorProfileImgUrl = getVideoProfileImageUrl(rawDoctorImg);
 
   // Camera Device Presence Detection
   const [hasCameraDevice, setHasCameraDevice] = useState<boolean>(false);
@@ -302,10 +312,30 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   const [joinedCallData, setJoinedCallData] = useState<any>(null);
 
   // Global Profile Image & Display Name States
-  const [therapistImgUrl, setTherapistImgUrl] = useState<string>("");
+  const [therapistImgUrl, setTherapistImgUrl] = useState<string>(
+    DEFAULT_PROFILE_IMAGE
+  );
   const [therapistDisplayName, setTherapistDisplayName] = useState<string>("");
-  const [patientImgUrl, setPatientImgUrl] = useState<string>("");
+  const [patientImgUrl, setPatientImgUrl] = useState<string>(
+    DEFAULT_PROFILE_IMAGE
+  );
   const [patientDisplayName, setPatientDisplayName] = useState<string>("");
+
+  const handleTherapistProfileImageError = (
+    event: React.SyntheticEvent<HTMLImageElement>
+  ) => {
+    event.currentTarget.onerror = null;
+    event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+    setTherapistImgUrl(DEFAULT_PROFILE_IMAGE);
+  };
+
+  const handlePatientProfileImageError = (
+    event: React.SyntheticEvent<HTMLImageElement>
+  ) => {
+    event.currentTarget.onerror = null;
+    event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+    setPatientImgUrl(DEFAULT_PROFILE_IMAGE);
+  };
 
   // Firebase Real-time Chat States
   const [chatMessages, setChatMessages] = useState<FirebaseChatMessage[]>([]);
@@ -1501,11 +1531,18 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
 
   useEffect(() => {
     const getFullImgUrl = (
-      imgRelPath?: string,
-      fallback: string = "/images/header-user-right-profile.svg"
+      imgRelPath: unknown,
+      fallback: string = DEFAULT_PROFILE_IMAGE
     ) => {
-      if (!imgRelPath) return fallback;
-      const trimmed = imgRelPath.trim();
+      let trimmed = "";
+      if (typeof imgRelPath === "string") {
+        trimmed = imgRelPath.trim();
+      } else if (imgRelPath && typeof imgRelPath === "object") {
+        const image = imgRelPath as Record<string, unknown>;
+        const source = image.url || image.src;
+        trimmed = typeof source === "string" ? source.trim() : "";
+      }
+
       if (!trimmed) return fallback;
       if (
         trimmed.startsWith("http://") ||
@@ -1539,9 +1576,9 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
     const pImg = patientData?.profile_image
       ? getFullImgUrl(
         patientData.profile_image,
-        "/images/header-user-right-profile.svg"
+        DEFAULT_PROFILE_IMAGE
       )
-      : "/images/header-user-right-profile.svg";
+      : DEFAULT_PROFILE_IMAGE;
 
     setTherapistDisplayName(tName);
     setTherapistImgUrl(tImg);
@@ -1845,28 +1882,9 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
   }, [prepareVideoEndSessionCleanup]);
 
   const handleConfirmLeaveAndEndSession = async () => {
-    if (isEndingCallRef.current || isCallEnded) return;
-    if (isCallEndedView) {
-      pendingDestinationRef.current = null;
-      setShowLeavePopup(false);
-      return;
-    }
-
-    isEndingCallRef.current = true;
-    setIsEndingCall(true);
-
-    try {
-      await endCallLocally();
-      pendingDestinationRef.current = null;
-      setShowLeavePopup(false);
-      toast.success("Call ended. Click End Session when ready.");
-    } catch (error) {
-      console.error("Error during end call:", error);
-      toast.error("Could not end the call. Please try again.");
-    } finally {
-      isEndingCallRef.current = false;
-      setIsEndingCall(false);
-    }
+    pendingDestinationRef.current = null;
+    setShowLeavePopup(false);
+    await handleVideoEndCallClick();
   };
   // SHIVM NEW CHANGE END
 
@@ -1921,10 +1939,19 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
         return;
       }
 
-      let destination: string = "/dashboard";
       const anchor = target.closest("a");
+      const href = anchor?.getAttribute("href");
+      const isNavigationClick =
+        Boolean(href && href !== "#" && !href.startsWith("javascript:")) ||
+        Boolean(
+          target.closest(
+            ".gl-header-panel-title, .gl-brand-block, .gl-menu-item"
+          )
+        );
+      if (!isNavigationClick) return;
+
+      let destination: string = "/dashboard";
       if (anchor) {
-        const href = anchor.getAttribute("href");
         if (href && href !== "#" && !href.startsWith("javascript:")) {
           destination = href;
         }
@@ -2368,6 +2395,65 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
           justify-content: center;
           overflow: hidden;
         }
+        .ps-session-camera-off-card {
+          position: absolute;
+          inset: 0;
+          z-index: 2;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          padding: 24px;
+          background: #000000;
+          color: #ffffff;
+          text-align: center;
+          pointer-events: none;
+        }
+        .ps-session-camera-off-avatar {
+          width: 96px;
+          height: 96px;
+          border: 2px solid rgba(255, 255, 255, 0.3);
+          border-radius: 50%;
+          object-fit: cover;
+        }
+        .ps-session-camera-off-card p {
+          margin: 0;
+          font-size: 16px;
+          font-weight: 500;
+        }
+        .ps-session-camera-off-audio {
+          font-size: 13px;
+          color: rgba(255, 255, 255, 0.78);
+        }
+        .ps-session-audio-muted-notice {
+          position: absolute;
+          bottom: 20px;
+          left: 50%;
+          z-index: 11;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          max-width: calc(100% - 32px);
+          padding: 8px 14px;
+          border-radius: 24px;
+          background: rgba(0, 0, 0, 0.72);
+          color: #ffffff;
+          font-size: 13px;
+          transform: translateX(-50%);
+          white-space: nowrap;
+        }
+        .ps-session-audio-muted-avatar {
+          width: 28px;
+          height: 28px;
+          flex: 0 0 28px;
+          border-radius: 50%;
+          object-fit: cover;
+        }
+        .ps-session-audio-muted-name {
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
         .ps-session-video-controls-dock {
           flex-shrink: 0 !important;
           background-color: #000000;
@@ -2465,12 +2551,53 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                 </p>
               </div>
             ) : primaryRemoteUser ? (
-              <RemoteUser
-                user={primaryRemoteUser}
-                playAudio={true}
-                playVideo={true}
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
+              <>
+                <RemoteUser
+                  user={primaryRemoteUser}
+                  playAudio={true}
+                  playVideo={true}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+                {!primaryRemoteUser.hasVideo && (
+                  <div className="ps-session-camera-off-card">
+                    <img
+                      className="ps-session-camera-off-avatar"
+                      src={
+                        patientImgUrl ||
+                        DEFAULT_PROFILE_IMAGE
+                      }
+                      alt={`${patientDisplayName || dynamicPatientName} profile`}
+                      onError={handlePatientProfileImageError}
+                    />
+                    <p>
+                      {patientDisplayName || dynamicPatientName || "Patient"} has
+                      switched off their camera
+                    </p>
+                    {!primaryRemoteUser.hasAudio && (
+                      <span className="ps-session-camera-off-audio">
+                        Audio muted
+                      </span>
+                    )}
+                  </div>
+                )}
+                {primaryRemoteUser.hasVideo && !primaryRemoteUser.hasAudio && (
+                  <div className="ps-session-audio-muted-notice" role="status">
+                    <img
+                      className="ps-session-audio-muted-avatar"
+                      src={
+                        patientImgUrl ||
+                        DEFAULT_PROFILE_IMAGE
+                      }
+                      alt=""
+                      onError={handlePatientProfileImageError}
+                    />
+                    <span className="ps-session-audio-muted-name">
+                      {patientDisplayName || dynamicPatientName || "Patient"}
+                    </span>
+                    <span>Audio muted</span>
+                  </div>
+                )}
+              </>
             ) : (
               <div
                 style={{
@@ -2485,17 +2612,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                   textAlign: "center",
                 }}
               >
-                {typeof patientImgUrl === "string" &&
-                  patientImgUrl
-                    .replace(/\\\//g, "/")
-                    .trim()
-                    .startsWith("https://onyba.tgastaging.com/") ? (
+                {patientImgUrl ? (
                   <img
                     src={patientImgUrl.replace(/\\\//g, "/").trim()}
                     alt={
                       patientDisplayName || dynamicPatientName || "Participant"
                     }
-                    onError={() => setPatientImgUrl("")}
+                    onError={handlePatientProfileImageError}
                     style={{
                       width: "84px",
                       height: "84px",
@@ -2717,7 +2840,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                 }
                 micOn={micActive}
                 playAudio={false}
-                cover={doctorProfileImgUrl || "/images/dash-user-icon.svg"}
+                cover={doctorProfileImgUrl || DEFAULT_PROFILE_IMAGE}
                 style={{
                   width: "100%",
                   height: "100%",
@@ -3349,10 +3472,14 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                           src={
                             isDoctorMsg
                               ? therapistImgUrl || doctorProfileImgUrl
-                              : patientImgUrl ||
-                              "/images/header-user-right-profile.svg"
+                              : patientImgUrl || DEFAULT_PROFILE_IMAGE
                           }
                           alt="Avatar"
+                          onError={
+                            isDoctorMsg
+                              ? handleTherapistProfileImageError
+                              : handlePatientProfileImageError
+                          }
                           style={{
                             width: "25px",
                             height: "25px",
@@ -3708,8 +3835,13 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                     <div className="ps-session-participant-meta">
                       <div className="ps-session-chat-sender-avatar">
                         <img
-                          src={therapistImgUrl || doctorProfileImgUrl}
+                          src={
+                            therapistImgUrl ||
+                            doctorProfileImgUrl ||
+                            DEFAULT_PROFILE_IMAGE
+                          }
                           alt="Therapist Profile"
+                          onError={handleTherapistProfileImageError}
                           style={{
                             width: "25px",
                             height: "25px",
@@ -3753,10 +3885,10 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                         <div className="ps-session-chat-sender-avatar">
                           <img
                             src={
-                              patientImgUrl ||
-                              "/images/header-user-right-profile.svg"
+                              patientImgUrl || DEFAULT_PROFILE_IMAGE
                             }
                             alt="Patient Profile"
+                            onError={handlePatientProfileImageError}
                             style={{
                               width: "25px",
                               height: "25px",
@@ -3806,7 +3938,7 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
                       <div className="ps-session-participant-meta">
                         <div className="ps-session-chat-sender-avatar">
                           <img
-                            src="/images/header-user-right-profile.svg"
+                            src={DEFAULT_PROFILE_IMAGE}
                             alt="User Profile"
                             style={{
                               width: "25px",
@@ -3874,8 +4006,8 @@ const VideoRoomInner: React.FC<VideoConferenceProps> = ({
             position: "fixed",
             top: 0,
             left: 0,
-            width: "100vw",
-            height: "100vh",
+            // width: "100vw",
+            height: "112vh",
             backgroundColor: "rgba(0, 0, 0, 0.65)",
             opacity: 1,
             zIndex: 999999,

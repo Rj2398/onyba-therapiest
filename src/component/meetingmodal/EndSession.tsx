@@ -49,6 +49,7 @@ const EndSession: React.FC<EndSessionProps> = ({
   const isVideoConferencePage =
     Boolean(pathname?.includes("/video-confrenece")) ||
     modalId === "videoEndSessionModal";
+  const isBackToCalendarPage = Boolean(pathname?.includes("/back-to-calendar"));
   // SHIVM NEW CHANGE END
 
   const effectiveSessionId =
@@ -343,8 +344,16 @@ const EndSession: React.FC<EndSessionProps> = ({
                 {/* SHIVM NEW CHANGE START */}
                 <button
                   type="button"
-                  data-bs-toggle={!isVideoConferencePage ? "modal" : undefined}
-                  data-bs-target={!isVideoConferencePage ? "#aiSummaryModal" : undefined}
+                  data-bs-toggle={
+                    !isVideoConferencePage && !isBackToCalendarPage
+                      ? "modal"
+                      : undefined
+                  }
+                  data-bs-target={
+                    !isVideoConferencePage && !isBackToCalendarPage
+                      ? "#aiSummaryModal"
+                      : undefined
+                  }
                   className="onyba-end-btn-confirm"
                   onClick={handleConfirmEndSession}
                   disabled={isSubmitting}

@@ -137,6 +137,17 @@ const getSessionDateTime = (
   }
 };
 
+const formatCountdown = (remainingMs: number) => {
+  const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return [hours, minutes, seconds]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
+};
+
 const formatCurrencyValue = (val: any) => {
   if (val === undefined || val === null || val === "") return "";
   const str = String(val).trim();
@@ -149,11 +160,133 @@ const formatCurrencyValue = (val: any) => {
   return `€${str}`;
 };
 
+const DEFAULT_PATIENT_PROFILE_IMAGE =
+  "/images/Minimalist Gray User Avatar Icon.png";
+
+const getPatientProfileImageUrl = (profileImage: unknown): string => {
+  let imagePath = "";
+  if (typeof profileImage === "string") {
+    imagePath = profileImage.trim();
+  } else if (profileImage && typeof profileImage === "object") {
+    const image = profileImage as Record<string, unknown>;
+    const source = image.url || image.src;
+    imagePath = typeof source === "string" ? source.trim() : "";
+  }
+
+  if (!imagePath) return DEFAULT_PATIENT_PROFILE_IMAGE;
+  if (/^(https?:\/\/|data:)/i.test(imagePath)) return imagePath;
+  return `${Base_image_url}${imagePath.replace(/^\/+/, "")}`;
+};
+
+const handlePatientProfileImageError = (
+  event: React.SyntheticEvent<HTMLImageElement>
+) => {
+  event.currentTarget.onerror = null;
+  event.currentTarget.src = DEFAULT_PATIENT_PROFILE_IMAGE;
+};
+
 const formatStatus = (status?: string) => {
   if (!status) return "";
   return status
     .replace(/_/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
+const getPreviousSessionSymptoms = (session: unknown): string => {
+  if (!session || typeof session !== "object") return "";
+
+  const record = session as Record<string, unknown>;
+  const toCommaSeparatedItems = (value: unknown): string => {
+    if (typeof value === "string") {
+      return value
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*[-*+]\s+/, "").trim())
+        .filter(Boolean)
+        .join(", ");
+    }
+    if (Array.isArray(value)) {
+      return value
+        .map(toCommaSeparatedItems)
+        .filter(Boolean)
+        .join(", ");
+    }
+    return "";
+  };
+
+  const extractFromSummary = (value: unknown, depth = 0): string => {
+    if (depth > 8) return "";
+
+    if (typeof value === "string") {
+      const lines = value.split(/\r?\n/);
+      const symptomHeadingIndex = lines.findIndex((line) =>
+        line
+          .replace(/^\s*#{1,6}\s*/, "")
+          .replace(/\*\*/g, "")
+          .replace(/:\s*$/, "")
+          .trim()
+          .match(/^Symptoms and Impact on Daily Life$/i)
+      );
+      if (symptomHeadingIndex < 0) return "";
+
+      const symptoms: string[] = [];
+      for (const line of lines.slice(symptomHeadingIndex + 1)) {
+        const trimmedLine = line.trim();
+        if (
+          /^\s*#{1,6}\s+/.test(line) ||
+          /^\s*\*\*.+\*\*\s*:?\s*$/.test(line)
+        ) {
+          break;
+        }
+        const bullet = trimmedLine.match(/^(?:[-*+]|\d+[.)])\s+(.+?)\s*$/);
+        if (bullet) symptoms.push(bullet[1].trim());
+      }
+      return symptoms.join(", ");
+    }
+
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const symptoms = extractFromSummary(item, depth + 1);
+        if (symptoms) return symptoms;
+      }
+      return "";
+    }
+
+    if (value && typeof value === "object") {
+      const summary = value as Record<string, unknown>;
+      const heading = summary.heading || summary.title || summary.label;
+      if (
+        typeof heading === "string" &&
+        /Symptoms and Impact on Daily Life/i.test(heading)
+      ) {
+        const items =
+          summary.description ||
+          summary.content ||
+          summary.text ||
+          summary.value ||
+          summary.items ||
+          summary.symptoms;
+        return toCommaSeparatedItems(items);
+      }
+
+      for (const nestedValue of Object.values(summary)) {
+        const symptoms = extractFromSummary(nestedValue, depth + 1);
+        if (symptoms) return symptoms;
+      }
+    }
+
+    return "";
+  };
+
+  const symptomsFromSummary = extractFromSummary(record);
+  if (symptomsFromSummary) return symptomsFromSummary;
+
+  return toCommaSeparatedItems(
+    record.symptoms ||
+      record.symptom ||
+      record.session_symptoms ||
+      record.summary_symptom ||
+      record.symptom_summary
+  );
 };
 
 const renderOnyAiSummary = (summary: string) => {
@@ -333,6 +466,38 @@ const getDocList = (docData: any) => {
   return [];
 };
 
+const getIntakeFileUrl = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return value.map(getIntakeFileUrl).find((url) => Boolean(url)) || "";
+  }
+
+  if (value && typeof value === "object") {
+    const file = value as Record<string, unknown>;
+    return getIntakeFileUrl(
+      file.file_url || file.url || file.path || file.file
+    );
+  }
+
+  if (typeof value !== "string") return "";
+  const filePath = value.trim();
+  if (
+    !filePath ||
+    filePath.toLowerCase() === "null" ||
+    !(
+      /^https?:\/\//i.test(filePath) ||
+      /^data:/i.test(filePath) ||
+      /^\/?uploads\//i.test(filePath) ||
+      /\.(pdf|doc|docx|jpg|jpeg|png|webp|gif)$/i.test(filePath)
+    )
+  ) {
+    return "";
+  }
+
+  return /^https?:\/\//i.test(filePath) || /^data:/i.test(filePath)
+    ? filePath
+    : `${Base_image_url.replace(/\/+$/, "")}/${filePath.replace(/^\/+/, "")}`;
+};
+
 const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   sessionData: initialSessionData,
   isLoading: initialLoading,
@@ -418,12 +583,18 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
   const [showRescheduleModal, setShowRescheduleModal] = useState(false);
   const [isRequestingPayment, setIsRequestingPayment] = useState(false);
+  const isRequestingPaymentRef = useRef(false);
+  const [requestedPaymentSessionId, setRequestedPaymentSessionId] = useState<
+    string | null
+  >(null);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [isResendingCode, setIsResendingCode] = useState(false);
   const [resendTimer, setResendTimer] = useState<number>(0);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [savingPrivateNotes, setSavingPrivateNotes] = useState(false);
   const [savingPublicNotes, setSavingPublicNotes] = useState(false);
+  const [isEditingPrivateNotes, setIsEditingPrivateNotes] = useState(false);
+  const [isEditingPublicNotes, setIsEditingPublicNotes] = useState(false);
 
   const [isEditingAiSummary, setIsEditingAiSummary] = useState<boolean>(false);
   const [aiSummaryText, setAiSummaryText] = useState<string>("");
@@ -499,6 +670,8 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
   const pDetails = Array.isArray(sessionData?.payment_details)
     ? sessionData.payment_details[0]
     : sessionData?.payment_details;
+  const effectivePaymentSessionId =
+    session_id || sessionData?.id || sessionData?.therapy_session_id;
   const currentAdditionalServices =
     Array.isArray(pDetails?.additional_services) &&
       pDetails.additional_services.length > 0
@@ -515,7 +688,10 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     sessionData?.additional_payment_requested === true ||
     sessionData?.additional_payment_requested === 1 ||
     sessionData?.additional_payment_requested === "1" ||
-    sessionData?.additional_payment_requested === "true"
+    sessionData?.additional_payment_requested === "true" ||
+    (effectivePaymentSessionId !== undefined &&
+      effectivePaymentSessionId !== null &&
+      requestedPaymentSessionId === String(effectivePaymentSessionId))
   );
 
   const sessionStart =
@@ -532,17 +708,20 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         sessionData.session_end_time
       )
       : null;
-  const serviceEditStartsAt = sessionStart
-    ? sessionStart.getTime() - 5 * 60 * 1000
+  const sessionStartTime = sessionStart?.getTime() ?? null;
+  const sessionEndTime = sessionEnd?.getTime() ?? null;
+  const serviceEditStartsAt = sessionStartTime !== null
+    ? sessionStartTime - 5 * 60 * 1000
     : null;
   const [serviceWindowTime, setServiceWindowTime] = useState(() => Date.now());
+  const [startCountdownTime, setStartCountdownTime] = useState(() => Date.now());
 
   useEffect(() => {
     const now = serviceWindowTime;
     const candidateTimes = [
       serviceEditStartsAt,
-      sessionStart ? sessionStart.getTime() : null,
-      sessionEnd ? sessionEnd.getTime() + 1 : null,
+      sessionStartTime,
+      sessionEndTime !== null ? sessionEndTime + 1 : null,
     ].filter((t): t is number => t !== null && t > now);
 
     if (candidateTimes.length === 0) {
@@ -551,17 +730,90 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
     const nextTransitionAt = Math.min(...candidateTimes);
     const timerId = window.setTimeout(
-      () => setServiceWindowTime(Date.now()),
+      () => {
+        const now = Date.now();
+        setServiceWindowTime(now);
+        setStartCountdownTime(now);
+      },
       nextTransitionAt - now
     );
     return () => window.clearTimeout(timerId);
-  }, [serviceEditStartsAt, sessionStart, sessionEnd, serviceWindowTime]);
+  }, [serviceEditStartsAt, sessionStartTime, sessionEndTime, serviceWindowTime]);
+
+  useEffect(() => {
+    const refreshTimeoutId = window.setTimeout(
+      () => {
+        const now = Date.now();
+        setServiceWindowTime(now);
+        setStartCountdownTime(now);
+      },
+      0
+    );
+    return () => window.clearTimeout(refreshTimeoutId);
+  }, [sessionStartTime]);
+
+  const isStartSessionAvailable =
+    serviceEditStartsAt === null || serviceWindowTime >= serviceEditStartsAt;
+  const isBeforeSessionEditWindow =
+    serviceEditStartsAt !== null && serviceWindowTime < serviceEditStartsAt;
+  const renderPreSessionBadge = () => (
+    <span className="agenda-pre-session-badge" role="status"  style={{padding: "13px 32px !important",
+    fontSize: "13px",
+    fontWeight:" 500"
+}}>
+      <span className="agenda-pre-session-dot" aria-hidden="true" />
+      Pre-session
+    </span>
+  );
+
+  useEffect(() => {
+    if (
+      !isStartSessionAvailable ||
+      serviceEditStartsAt === null ||
+      sessionStartTime === null ||
+      Date.now() >= sessionStartTime
+    ) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      const now = Date.now();
+      setStartCountdownTime(now);
+      if (now >= sessionStartTime) {
+        window.clearInterval(intervalId);
+      }
+    }, 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [
+    isStartSessionAvailable,
+    serviceEditStartsAt,
+    sessionStartTime,
+    serviceWindowTime,
+  ]);
+
+  const showStartCountdown =
+    isStartSessionAvailable &&
+    serviceEditStartsAt !== null &&
+    sessionStartTime !== null &&
+    serviceWindowTime < sessionStartTime &&
+    startCountdownTime < sessionStartTime;
+  const startCountdownLabel =
+    showStartCountdown
+      ? formatCountdown(sessionStartTime - startCountdownTime)
+      : null;
 
   const isWithinSessionPaymentWindow =
     sessionStart !== null &&
     sessionEnd !== null &&
-    serviceWindowTime >= sessionStart.getTime() &&
-    serviceWindowTime <= sessionEnd.getTime();
+    sessionStartTime !== null &&
+    sessionEndTime !== null &&
+    serviceWindowTime >= sessionStartTime &&
+    serviceWindowTime <= sessionEndTime;
+  const canRequestAdditionalPayment =
+    isCompleted || isWithinSessionPaymentWindow;
 
   const isServiceSelectionDisabled =
     isAdditionalPaymentRequested ||
@@ -1072,6 +1324,20 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
 
 
   const handleRequestAdditionalPayment = async () => {
+  if (isAdditionalPaymentRequested) {
+    toast.error(
+      "Additional payment has already been requested for this session."
+    );
+    return;
+  }
+  if (isRequestingPaymentRef.current || isRequestingPayment) return;
+  if (!canRequestAdditionalPayment) {
+    toast.error(
+      "Additional payment can be requested during or after the session."
+    );
+    return;
+  }
+
   const effectiveSessionId =
     session_id ||
     sessionData?.id ||
@@ -1131,6 +1397,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
     return;
   }
 
+  isRequestingPaymentRef.current = true;
   setIsRequestingPayment(true);
 
   try {
@@ -1163,6 +1430,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
           "Additional payment requested successfully."
       );
 
+      setRequestedPaymentSessionId(String(effectiveSessionId));
       await fetchSessionDetails(effectiveSessionId);
     } else {
       toast.error(
@@ -1181,6 +1449,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         "Error requesting additional payment."
     );
   } finally {
+    isRequestingPaymentRef.current = false;
     setIsRequestingPayment(false);
   }
 };
@@ -1290,18 +1559,11 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
         sessionData.session_date,
         sessionData.session_start_time
       );
-      if (sessionStart) {
-        const now = new Date();
-        const allowedStart = new Date(sessionStart.getTime() - 5 * 60 * 1000);
-        if (now < allowedStart) {
-          const formattedStartTime =
-            formatTime(sessionData.session_start_time) ||
-            sessionData.session_start_time;
-          toast.error(
-            `You can only start the session 5 minutes before the start time (${formattedStartTime}).`
-          );
-          return;
-        }
+      if (
+        sessionStart &&
+        Date.now() < sessionStart.getTime() - 5 * 60 * 1000
+      ) {
+        return;
       }
     }
 
@@ -1704,8 +1966,10 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
           `${type === "private" ? "Private" : "Public"
           } notes submitted successfully!`
         );
+        if (type === "private") setIsEditingPrivateNotes(false);
+        else setIsEditingPublicNotes(false);
       } else {
-        toast.error(response?.message || `Failed to submit ${type} notes.`);
+        toast.error(response?.data?.notes?.[0] || `Failed to submit ${type} notes.`);
       }
     } catch (err: any) {
       console.error(`Error submitting ${type} notes:`, err);
@@ -2002,7 +2266,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                             Back To Video Call
                           </button>
                         </>
-                      ) : (
+                      ) : isStartSessionAvailable ? (
                         <Link
                           href={startSessionUrl}
                           className="patient-link-start-session"
@@ -2022,13 +2286,6 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                 );
                                 if (now < allowedStart) {
                                   e.preventDefault();
-                                  const formattedStartTime =
-                                    formatTime(
-                                      sessionData.session_start_time
-                                    ) || sessionData.session_start_time;
-                                  toast.error(
-                                    `You can only start the session 5 minutes before the start time (${formattedStartTime}).`
-                                  );
                                   return;
                                 }
                               }
@@ -2058,8 +2315,36 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                             color: "#fff",
                           }}
                         >
-                          Start Session
+                        
+                          {startCountdownLabel ?(
+                            <>
+                              <span>Start Session In</span>
+                            <span
+                              style={{
+                                marginLeft: 8,
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {startCountdownLabel}
+                            </span>
+                            </>
+                          ):  <span>Start Session</span>}
                         </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          className="patient-link-start-session"
+                          disabled
+                          style={{
+                            opacity: 0.6,
+                            cursor: "not-allowed",
+                            backgroundColor: "#6c2b3b",
+                            borderColor: "#6c2b3b",
+                            color: "#fff",
+                          }}
+                        >
+                          Start Session
+                        </button>
                       )}
 
                       {canReschedule && (
@@ -2124,12 +2409,37 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                 Back To Session
                               </Link>
                             </>
-                          ) : (
+                          ) : isStartSessionAvailable ? (
                             <button
                               type="button"
                               className="patient-link-start-session"
                               onClick={handleStartSessionNotOnline}
                               style={{
+                                backgroundColor: "#6c2b3b",
+                                borderColor: "#6c2b3b",
+                                color: "#fff",
+                              }}
+                            >
+                              <span>Start Session</span>
+                              {startCountdownLabel && (
+                                <span
+                                  style={{
+                                    marginLeft: 8,
+                                    fontVariantNumeric: "tabular-nums",
+                                  }}
+                                >
+                                  {startCountdownLabel}
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="patient-link-start-session"
+                              disabled
+                              style={{
+                                opacity: 0.6,
+                                cursor: "not-allowed",
                                 backgroundColor: "#6c2b3b",
                                 borderColor: "#6c2b3b",
                                 color: "#fff",
@@ -2194,23 +2504,18 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
             <div className="dbt-pcard-section dbt-pcard-profile">
               <div className="dbt-pcard-avatar-wrapper">
                 <img
-                  src={
-                    sessionData?.profile_image
-                      ? sessionData.profile_image.startsWith("http")
-                        ? sessionData.profile_image
-                        : `${Base_image_url}${sessionData.profile_image}`
-                      : "images/patientes-profile.svg"
-                  }
+                  src={getPatientProfileImageUrl(sessionData?.profile_image)}
                   alt={sessionData?.name || "Patient Profile"}
                   className="dbt-pcard-avatar-img"
+                  onError={handlePatientProfileImageError}
                 />
               </div>
               <div className="dbt-pcard-meta-main">
                 <h2 className="dbt-pcard-name">
                   {sessionData?.name || "Ethan Walker Hall"}{" "}
-                  <a href="#">
+                  <Link href={`patient-profile?id=${sessionData?.patient_id}`} >
                     <img src="images/right-icon.svg" alt="" />
-                  </a>
+                  </Link>
                 </h2>
                 <p className="dbt-pcard-age-gender">
                   Age {sessionData?.age ?? 36}{" "}
@@ -2262,16 +2567,21 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
             <div className="dbt-pcard-section dbt-pcard-session-last">
               <div className="dbt-pcard-info-row">
                 Session Mode -:{" "}
-                <a
-                  href="#"
-                  className="session-mode"
-                  style={{ textTransform: "capitalize" }}
+                <span
+               
+                  // className="session-mode"
+                  
+                   className={`dbt-badge-mode mode-${sessionData?.session_mode.toLowerCase() ===
+                                "in_person"
+                                ? "person"
+                                : "online"
+                     }`}
                 >
                   <span></span>
                   {sessionData?.session_mode
                     ? formatStatus(sessionData.session_mode)
                     : "Online"}
-                </a>
+                </span>
               </div>
               <div className="dbt-pcard-info-row">
                 Date -:{" "}
@@ -2408,7 +2718,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     data-bs-parent="#accordionExample"
                   >
                     <div className="accordion-body">
-                      <div className="ps-sessions-search-wrapper">
+                      {  sessionData?.previous_sessions.length>0 &&<div className="ps-sessions-search-wrapper">
                         <svg
                           className="ps-sessions-search-icon"
                           fill="none"
@@ -2429,7 +2739,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                           value={prevSessionSearch}
                           onChange={(e) => setPrevSessionSearch(e.target.value)}
                         />
-                      </div>
+                      </div>}
 
                       <div className="ps-sessions-inner-box">
                         {(() => {
@@ -2468,7 +2778,10 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                             const displayDate = rawDate
                               ? formatDate(rawDate)
                               : "";
+                            const symptoms =
+                              getPreviousSessionSymptoms(item);
                             const displayDetails =
+                              symptoms ||
                               item.session_details ||
                               item.details ||
                               "No details available";
@@ -2534,108 +2847,159 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
               {Array.isArray(sessionData?.patient_intake_details) &&
                 sessionData.patient_intake_details.length > 0 ? (
                 sessionData.patient_intake_details.map(
-                  (item: any, idx: number) => (
-                    <div className="patient-faqs-item" key={idx}>
-                      <h2
-                        className="patient-faqs-header"
-                        id={`patientFaqsHeading${idx}`}
-                      >
-                        <button
-                          className="patient-faqs-button collapsed"
-                          type="button"
-                          data-bs-toggle="collapse"
-                          data-bs-target={`#patientFaqsCollapse${idx}`}
-                          aria-expanded="false"
-                          aria-controls={`patientFaqsCollapse${idx}`}
+                  (item: any, idx: number) => {
+                    const fileUrl =
+                      getIntakeFileUrl(item.answer) ||
+                      getIntakeFileUrl(item.response) ||
+                      getIntakeFileUrl(item.value) ||
+                      getIntakeFileUrl(item.file) ||
+                      getIntakeFileUrl(item.file_url);
+                    if (idx === 5 && !fileUrl) return null;
+
+                    return (
+                      <div className="patient-faqs-item" key={idx}>
+                        <h2
+                          className="patient-faqs-header"
+                          id={`patientFaqsHeading${idx}`}
                         >
-                          {idx + 1}.{" "}
-                          {item.question ||
-                            item.title ||
-                            item.label ||
-                            `Question ${idx + 1}`}
-                        </button>
-                      </h2>
-                      <div
-                        id={`patientFaqsCollapse${idx}`}
-                        className="accordion-collapse collapse"
-                        aria-labelledby={`patientFaqsHeading${idx}`}
-                        data-bs-parent="#patientFaqsAccordionContainer"
-                      >
-                        <div className="patient-faqs-body">
-                          {typeof item.answer === "string"
-                            ? item.answer
-                            : item.response ||
-                            item.value ||
-                            JSON.stringify(item)}
+                          <button
+                            className="patient-faqs-button collapsed"
+                            type="button"
+                            data-bs-toggle="collapse"
+                            data-bs-target={`#patientFaqsCollapse${idx}`}
+                            aria-expanded="false"
+                            aria-controls={`patientFaqsCollapse${idx}`}
+                          >
+                            {idx + 1}.{" "}
+                            {item.question ||
+                              item.title ||
+                              item.label ||
+                              `Question ${idx + 1}`}
+                          </button>
+                        </h2>
+                        <div
+                          id={`patientFaqsCollapse${idx}`}
+                          className="accordion-collapse collapse"
+                          aria-labelledby={`patientFaqsHeading${idx}`}
+                          data-bs-parent="#patientFaqsAccordionContainer"
+                        >
+                          <div className="patient-faqs-body">
+                            {idx === 5 ? (
+                              <a
+                                href={fileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: "inline-block",
+                                  padding: "4px 10px",
+                                  borderRadius: "4px",
+                                  backgroundColor: "#603741",
+                                  color: "#fff",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  textDecoration: "none",
+                                }}
+                              >
+                                View
+                              </a>
+                            ) : typeof item.answer === "string"
+                              ? item.answer
+                              : item.response ||
+                              item.value ||
+                              JSON.stringify(item)}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )
+                    );
+                  }
                 )
               ) : sessionData?.patient_intake_details &&
                 typeof sessionData.patient_intake_details === "object" ? (
                 Object.entries(sessionData.patient_intake_details).map(
-                  ([key, val], idx) => (
-                    <div className="patient-faqs-item" key={idx}>
-                      <h2
-                        className="patient-faqs-header"
-                        id={`patientFaqsHeading${idx}`}
-                      >
-                        <button
-                          className="patient-faqs-button collapsed"
-                          type="button"
-                          data-bs-toggle="collapse"
-                          data-bs-target={`#patientFaqsCollapse${idx}`}
-                          aria-expanded="false"
-                          aria-controls={`patientFaqsCollapse${idx}`}
+                  ([key, val], idx) => {
+                    const fileUrl = getIntakeFileUrl(val);
+                    if (idx === 5 && !fileUrl) return null;
+
+                    return (
+                      <div className="patient-faqs-item" key={idx}>
+                        <h2
+                          className="patient-faqs-header"
+                          id={`patientFaqsHeading${idx}`}
                         >
-                          {idx + 1}. {INTAKE_QUESTION_LABELS[key] || key}
-                        </button>
-                      </h2>
-                      <div
-                        id={`patientFaqsCollapse${idx}`}
-                        className="accordion-collapse collapse"
-                        aria-labelledby={`patientFaqsHeading${idx}`}
-                        data-bs-parent="#patientFaqsAccordionContainer"
-                      >
-                        <div className="patient-faqs-body">
-                          {val === null ||
-                            val === undefined ||
-                            (typeof val === "string" &&
-                              (val.trim() === "" || val.trim().toLowerCase() === "null")) ? (
-                            <span style={{ color: "#8c8c8c" }}>No file uploaded</span>
-                          ) : typeof val === "string" &&
-                            (val.trim().startsWith("uploads/") ||
-                              val.trim().startsWith("/uploads/") ||
-                              /^https?:\/\//i.test(val.trim()) ||
-                              /\.(pdf|doc|docx|jpg|jpeg|png|webp|gif)$/i.test(val.trim())) ? (
-                            <a
-                              href={
-                                /^https?:\/\//i.test(val.trim())
-                                  ? val.trim()
-                                  : `${Base_image_url.replace(/\/+$/, "")}/${val
-                                    .trim()
-                                    .replace(/^\/+/, "")}`
-                              }
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style={{
-                                color: "#603741",
-                                fontWeight: 600,
-                                textDecoration: "underline",
-                              }}
-                            >
-                              View File
-                            </a>
-                          ) : typeof val === "string" ? (
-                            val
-                          ) : (
-                            JSON.stringify(val)
-                          )}
+                          <button
+                            className="patient-faqs-button collapsed"
+                            type="button"
+                            data-bs-toggle="collapse"
+                            data-bs-target={`#patientFaqsCollapse${idx}`}
+                            aria-expanded="false"
+                            aria-controls={`patientFaqsCollapse${idx}`}
+                          >
+                            {idx + 1}. {INTAKE_QUESTION_LABELS[key] || key}
+                          </button>
+                        </h2>
+                        <div
+                          id={`patientFaqsCollapse${idx}`}
+                          className="accordion-collapse collapse"
+                          aria-labelledby={`patientFaqsHeading${idx}`}
+                          data-bs-parent="#patientFaqsAccordionContainer"
+                        >
+                          <div className="patient-faqs-body">
+                            {idx === 5 ? (
+                              <a
+                                href={fileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: "inline-block",
+                                  padding: "4px 10px",
+                                  borderRadius: "4px",
+                                  backgroundColor: "#603741",
+                                  color: "#fff",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  textDecoration: "none",
+                                }}
+                              >
+                                View
+                              </a>
+                            ) : val === null ||
+                              val === undefined ||
+                              (typeof val === "string" &&
+                                (val.trim() === "" || val.trim().toLowerCase() === "null")) ? (
+                              <span style={{ color: "#8c8c8c" }}>No file uploaded</span>
+                            ) : typeof val === "string" &&
+                              (val.trim().startsWith("uploads/") ||
+                                val.trim().startsWith("/uploads/") ||
+                                /^https?:\/\//i.test(val.trim()) ||
+                                /\.(pdf|doc|docx|jpg|jpeg|png|webp|gif)$/i.test(val.trim())) ? (
+                              <a
+                                href={
+                                  /^https?:\/\//i.test(val.trim())
+                                    ? val.trim()
+                                    : `${Base_image_url.replace(/\/+$/, "")}/${val
+                                      .trim()
+                                      .replace(/^\/+/, "")}`
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  color: "#603741",
+                                  fontWeight: 600,
+                                  textDecoration: "underline",
+                                }}
+                              >
+                                View File
+                              </a>
+                            ) : typeof val === "string" ? (
+                              val
+                            ) : (
+                              JSON.stringify(val)
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )
+                    );
+                  }
                 )
               ) : (
                 <div className="p-3 text-muted">
@@ -3191,7 +3555,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                 {selectedAllServiceIds.length} services selected
                               </span>
 
-                              <button
+                              {/* <button
                                 type="button"
                                 disabled={
                                   selectedAllServiceIds.length === 0 ||
@@ -3224,7 +3588,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                                 {isAddingSelectedServices
                                   ? "Adding..."
                                   : "Add Selected Services"}
-                              </button>
+                              </button> */}
                             </div>
                           </>
                         ) : (
@@ -3274,36 +3638,39 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     </div>
                     <span className="ps-part1-title">
                       AI Summary{" "}
-                      <span className="ps-part1-subtext">(Post-session)</span>
+                      <span className="ps-part1-subtext">
+                        ({isBeforeSessionEditWindow ? "Not generated yet" : "Post-session"})
+                      </span>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="edit-icon-patients"
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                    }}
-                    onClick={() => {
-                      if (!isEditingAiSummary) {
-                        const currentVal =
-                          typeof sessionData?.post_session_ai_summary ===
-                            "string"
-                            ? sessionData.post_session_ai_summary
-                            : sessionData?.post_session_ai_summary
-                              ? JSON.stringify(
-                                sessionData.post_session_ai_summary
-                              )
-                              : "";
-                        setAiSummaryText(currentVal);
-                      }
-                      setIsEditingAiSummary(!isEditingAiSummary);
-                    }}
-                  >
-                    <img src="images/edit-icon.svg" alt="" />
-                    {isEditingAiSummary ? "Cancel" : "Edit"}
-                  </button>
+                  {isBeforeSessionEditWindow ? (
+                    renderPreSessionBadge()
+                  ) : (
+                    <button
+                      type="button"
+                      className="agenda-action-pill"
+                      onClick={() => {
+                        if (!isEditingAiSummary) {
+                          const currentVal =
+                            typeof sessionData?.post_session_ai_summary ===
+                              "string"
+                              ? sessionData.post_session_ai_summary
+                              : sessionData?.post_session_ai_summary
+                                ? JSON.stringify(
+                                  sessionData.post_session_ai_summary
+                                )
+                                : "";
+                          setAiSummaryText(currentVal);
+                        }
+                        setIsEditingAiSummary(!isEditingAiSummary);
+                      }}
+                    >
+                      {!isEditingAiSummary && (
+                        <img src="images/edit-icon.svg" alt="" />
+                      )}
+                      {isEditingAiSummary ? "Cancel" : "Edit"}
+                    </button>
+                  )}
                 </div>
 
                 <div className="ps-part1-card-body ps-part1-bg-grey-tint ps-part1-flex-center">
@@ -3350,11 +3717,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                             </button>
                             <button
                               type="button"
-                              className="btn btn-sm"
-                              style={{
-                                backgroundColor: "#6e4e5b",
-                                color: "#ffffff",
-                              }}
+                              className="agenda-action-pill"
                               onClick={handleSaveAiSummary}
                               disabled={isSavingAiSummary}
                             >
@@ -3718,22 +4081,42 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                         <span className="ps-part3-subtext">(Only you)</span>
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="edit-icon-patients btn btn-link p-0 border-0 text-decoration-none"
-                      onClick={() => handleSubmitNotes("private")}
-                      disabled={
-                        savingPrivateNotes || !canAddSessionNotesAndTasks
-                      }
-                      title={
-                        canAddSessionNotesAndTasks
-                          ? undefined
-                          : "Available from the scheduled session start time."
-                      }
-                    >
-                      <img src="images/edit-icon.svg" alt="" />
-                      {savingPrivateNotes ? "Saving..." : "Save"}
-                    </button>
+                    {isBeforeSessionEditWindow ? (
+                      renderPreSessionBadge()
+                    ) : isEditingPrivateNotes ? (
+                      <button
+                        type="button"
+                        className="agenda-action-pill"
+                        onClick={() => handleSubmitNotes("private")}
+                        disabled={
+                          savingPrivateNotes || !canAddSessionNotesAndTasks
+                        }
+                        title={
+                          canAddSessionNotesAndTasks
+                            ? undefined
+                            : "Available from the scheduled session start time."
+                        }
+                      >
+                        {savingPrivateNotes ? "Saving..." : "Save"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="agenda-action-pill"
+                        onClick={() => setIsEditingPrivateNotes(true)}
+                        disabled={
+                          savingPrivateNotes || !canAddSessionNotesAndTasks
+                        }
+                        title={
+                          canAddSessionNotesAndTasks
+                            ? undefined
+                            : "Available from the scheduled session start time."
+                        }
+                      >
+                        <img src="images/edit-icon.svg" alt="" />
+                        Edit
+                      </button>
+                    )}
                   </div>
                   <div className="ps-part3-textarea-container">
                     <textarea
@@ -3741,7 +4124,9 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       className="ps-part3-input-field"
                       value={privateNotes}
                       onChange={(e) => setPrivateNotes(e.target.value)}
-                      disabled={!canAddSessionNotesAndTasks}
+                      disabled={
+                        !isEditingPrivateNotes || !canAddSessionNotesAndTasks
+                      }
                     />
                     <div className="ps-part3-corner-icon ps-part3-color-maroon">
                       <svg viewBox="0 0 24 24">
@@ -3773,20 +4158,42 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       </span>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="edit-icon-patients btn btn-link p-0 border-0 text-decoration-none"
-                    onClick={() => handleSubmitNotes("public")}
-                    disabled={savingPublicNotes || !canAddSessionNotesAndTasks}
-                    title={
-                      canAddSessionNotesAndTasks
-                        ? undefined
-                        : "Available from the scheduled session start time."
-                    }
-                  >
-                    <img src="images/edit-icon.svg" alt="" />
-                    {savingPublicNotes ? "Saving..." : "Save"}
-                  </button>
+                  {isBeforeSessionEditWindow ? (
+                    renderPreSessionBadge()
+                  ) : isEditingPublicNotes ? (
+                    <button
+                      type="button"
+                      className="agenda-action-pill"
+                      onClick={() => handleSubmitNotes("public")}
+                      disabled={
+                        savingPublicNotes || !canAddSessionNotesAndTasks
+                      }
+                      title={
+                        canAddSessionNotesAndTasks
+                          ? undefined
+                          : "Available from the scheduled session start time."
+                      }
+                    >
+                      {savingPublicNotes ? "Saving..." : "Save"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="agenda-action-pill"
+                      onClick={() => setIsEditingPublicNotes(true)}
+                      disabled={
+                        savingPublicNotes || !canAddSessionNotesAndTasks
+                      }
+                      title={
+                        canAddSessionNotesAndTasks
+                          ? undefined
+                          : "Available from the scheduled session start time."
+                      }
+                    >
+                      <img src="images/edit-icon.svg" alt="" />
+                      Edit
+                    </button>
+                  )}
                 </div>
                 <div className="ps-part3-textarea-container">
                   <textarea
@@ -3794,7 +4201,9 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                     className="ps-part3-input-field"
                     value={publicNotes}
                     onChange={(e) => setPublicNotes(e.target.value)}
-                    disabled={!canAddSessionNotesAndTasks}
+                    disabled={
+                      !isEditingPublicNotes || !canAddSessionNotesAndTasks
+                    }
                   />
                   <div className="ps-part3-corner-icon ps-part3-color-maroon">
                     <svg viewBox="0 0 24 24">
@@ -3819,25 +4228,29 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                       </svg>
                     </div>
                     <span className="ps-part4-title">Tasks & Next Steps</span>
-                    <button
-                      type="button"
-                      className="ps-part4-add-btn"
-                      aria-label="Add Task"
-                      onClick={handleOpenTaskModal}
-                      disabled={!canAddSessionNotesAndTasks}
-                      title={
-                        canAddSessionNotesAndTasks
-                          ? undefined
-                          : "Available from the scheduled session start time."
-                      }
-                    >
-                      <svg viewBox="0 0 24 24">
-                        <path
-                          d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"
-                          fill="currentColor"
-                        />
-                      </svg>
-                    </button>
+                    {isBeforeSessionEditWindow ? (
+                      renderPreSessionBadge()
+                    ) : (
+                      <button
+                        type="button"
+                        className="agenda-task-add-button"
+                        aria-label="Add Task"
+                        onClick={handleOpenTaskModal}
+                        disabled={!canAddSessionNotesAndTasks}
+                        title={
+                          canAddSessionNotesAndTasks
+                            ? undefined
+                            : "Available from the scheduled session start time."
+                        }
+                      >
+                        <svg viewBox="0 0 24 24">
+                          <path
+                            d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"
+                            fill="currentColor"
+                          />
+                        </svg>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -4087,7 +4500,7 @@ const FinalAgendaContent: React.FC<FinalAgendaProps> = ({
                 const isDisabled =
                   isAdditionalPaymentRequested ||
                   isRequestingPayment ||
-                  !isWithinSessionPaymentWindow;
+                  !canRequestAdditionalPayment;
 
                 return (
                   <div className="pfd-btn-area">

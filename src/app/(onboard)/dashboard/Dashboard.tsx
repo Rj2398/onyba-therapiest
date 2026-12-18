@@ -5,7 +5,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import { requestApi } from "@/src/utils/api";
 import { useAuth } from "@/src/app/UserProvider";
-import { formatCount, formatCurrency } from "@/src/config";
+import { Base_image_url, formatCount, formatCurrency } from "@/src/config";
 import toast from "react-hot-toast";
 
 const formatDashboardCurrency = (
@@ -13,6 +13,22 @@ const formatDashboardCurrency = (
   fallback: string
 ) =>
   formatCurrency(value, fallback).replace(/^\$/, "€");
+
+const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
+
+const getDashboardProfileImage = (profileImage?: string | null) => {
+  const imagePath = profileImage?.trim();
+  if (!imagePath) return DEFAULT_PROFILE_IMAGE;
+  if (/^https?:\/\//i.test(imagePath)) return imagePath;
+  return `${Base_image_url}${imagePath.replace(/^\/+/, "")}`;
+};
+
+const handleDashboardProfileImageError = (
+  event: React.SyntheticEvent<HTMLImageElement>
+) => {
+  event.currentTarget.onerror = null;
+  event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+};
 
 interface DashboardCardsData {
   today_appointments?: number | string;
@@ -35,6 +51,7 @@ interface UpcomingSessionItem {
   otp_verify?: boolean | number | string | null;
   subtext?: string | null;
   avatar?: string | null;
+  profile_image?: string | null;
 }
 
 interface RecentPaymentItem {
@@ -49,7 +66,7 @@ interface RecentPaymentItem {
   amount?: string | number | null;
   paid_amount?: string | number | null;
   session_amount?: string | number | null;
-  avatar?: string | null;
+  profile_image?: string | null;
 }
 
 interface ReservedSlotItem {
@@ -62,6 +79,7 @@ interface ReservedSlotItem {
   expiresIn?: string | null;
   subtext?: string | null;
   avatar?: string | null;
+  profile_image?: string | null;
 }
 
 interface NeedingNoteItem {
@@ -74,6 +92,7 @@ interface NeedingNoteItem {
   dueIn?: string | null;
   subtext?: string | null;
   avatar?: string | null;
+  profile_image?: string | null;
 }
 
 interface DashboardTablesData {
@@ -725,11 +744,10 @@ const Dashboard = () => {
                           >
                             <td className="dbt-col-profile">
                               <img
-                                src={
-                                  session.avatar || "/images/dash-user-icon.svg"
-                                }
+                                src={getDashboardProfileImage(session.profile_image)}
                                 alt="User"
                                 className="dbt-avatar"
+                                onError={handleDashboardProfileImageError}
                               />
                               <div className="dbt-profile-info">
                                 <span
@@ -901,11 +919,10 @@ const Dashboard = () => {
                         <tr className="dbt-table-row" key={payment.id || index}>
                           <td style={{ paddingLeft: "16px" }}>
                             <img
-                              src={
-                                payment.avatar || "/images/dash-user-icon.svg"
-                              }
+                              src={getDashboardProfileImage(payment.profile_image)}
                               alt="User"
                               className="dbt-avatar"
+                              onError={handleDashboardProfileImageError}
                             />
                             <div className="dbt-profile-info">
                               <span
@@ -1026,9 +1043,10 @@ const Dashboard = () => {
                         <tr className="dbt-table-row" key={slot.id || index}>
                           <td className="dbt-col-profile">
                             <img
-                              src={slot.avatar || "/images/dash-user-icon.svg"}
+                              src={getDashboardProfileImage(slot.profile_image)}
                               alt="User"
                               className="dbt-avatar"
+                              onError={handleDashboardProfileImageError}
                             />
                             <div className="dbt-profile-info">
                               <span
@@ -1151,12 +1169,11 @@ const Dashboard = () => {
                             <tr>
                               <td style={{ width: "50%" }}>
                                 <img
-                                  src={
-                                    note.avatar || "/images/dash-user-icon.svg"
-                                  }
+                                  src={getDashboardProfileImage(note.profile_image)}
                                   alt="User"
                                   className="dbt-avatar"
                                   style={{ verticalAlign: "middle" }}
+                                  onError={handleDashboardProfileImageError}
                                 />
                                 <div
                                   className="dbt-profile-info"

@@ -48,7 +48,8 @@ body {
   --tp-olive-green: linear-gradient(180deg, #93996d 0%, #52553e 100%);
   --tp-olive-green-light: #f4f6f0;
   --tp-bg-gray: #fafafa;
-  --tp-input-bg: #f4f5f07d;
+  /* --tp-input-bg: #f4f5f07d; */
+   --tp-input-bg: #D9DAD57D;
   --tp-border-color: #eaeaea;
   --tp-text-dark: #3f3f3f;
   --tp-text-muted: #9e9e9e;
@@ -4541,7 +4542,7 @@ a.session-mode span {
   padding-left: 15px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  /* gap: 20px; */
 }
 
 .ony-summary-v2-bullet-list li {
@@ -5850,6 +5851,89 @@ a.edit-icon-patients img {
   margin-right: 10px;
 }
 
+.agenda-action-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 120px;
+  padding: 10px 24px;
+  border: 0;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #74505c 0%, #4c2834 100%);
+  color: #fff;
+  font: inherit;
+  line-height: 22px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.agenda-action-pill:hover {
+  color: #fff;
+  filter: brightness(1.05);
+}
+
+.agenda-action-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.agenda-action-pill img {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.agenda-pre-session-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 16px;
+  background-color: #f0e9eb;
+  color: #5c4350;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.agenda-pre-session-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.agenda-task-add-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #898f67 0%, #4c533e 100%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+  color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.agenda-task-add-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.agenda-task-add-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* .ps-part1-card-body.ps-part1-bg-grey-tint {
       background-color: #f3f4f6; 
       padding: 32px;
@@ -6519,7 +6603,10 @@ div#accordionExample .accordion-item {
   background-color: #fcfbfa;
   border-radius: 20px;
   border: 1px solid #f3f2f1;
-  height: 320px;
+  /* SHIVM NEW CHANGE START: Allow recording card to expand when transcript/audio controls appear instead of overflowing */
+  min-height: 320px;
+  height: auto;
+  /* SHIVM NEW CHANGE END */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -10306,3 +10393,175 @@ div#accordionExample .accordion-item {
   background-color: #FEF3C7;
   color: #92400E;
 } */
+
+.therapist-profile-container .tp-crop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.therapist-profile-container .tp-crop-dialog {
+  box-sizing: border-box;
+  width: min(100%, 460px);
+  padding: 24px;
+  border: 1px solid var(--tp-border-color);
+  border-radius: var(--tp-radius-md);
+  background: var(--tp-bg-gray);
+  color: var(--tp-text-dark);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2);
+}
+
+.therapist-profile-container .tp-crop-header,
+.therapist-profile-container .tp-crop-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.therapist-profile-container .tp-crop-header {
+  margin-bottom: 20px;
+}
+
+.therapist-profile-container .tp-crop-header h2 {
+  margin: 0 0 4px;
+  color: var(--tp-primary-plum);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.therapist-profile-container .tp-crop-header p {
+  margin: 0;
+  color: var(--tp-text-muted);
+  font-size: 0.875rem;
+}
+
+.therapist-profile-container .tp-crop-close {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tp-olive-green-light);
+  color: var(--tp-primary-plum);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.therapist-profile-container .tp-crop-viewport {
+  position: relative;
+  width: min(100%, 340px);
+  aspect-ratio: 1;
+  margin: 0 auto 20px;
+  overflow: hidden;
+  border: 1px solid var(--tp-border-color);
+  border-radius: var(--tp-radius-sm);
+  background: var(--tp-olive-green-light);
+  cursor: grab;
+  touch-action: none;
+}
+
+.therapist-profile-container .tp-crop-viewport:active {
+  cursor: grabbing;
+}
+
+.therapist-profile-container .tp-crop-viewport img {
+  position: absolute;
+  max-width: none;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+}
+
+.therapist-profile-container .tp-crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 22px;
+  color: var(--tp-text-dark);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.therapist-profile-container .tp-crop-zoom input[type="range"] {
+  flex: 1;
+  accent-color: var(--tp-primary-plum);
+}
+
+.therapist-profile-container .tp-crop-actions {
+  justify-content: flex-end;
+}
+
+.therapist-profile-container .tp-crop-cancel,
+.therapist-profile-container .tp-crop-confirm {
+  min-height: 42px;
+  padding: 8px 20px;
+  border-radius: var(--tp-radius-lg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.therapist-profile-container .tp-crop-cancel {
+  border: 1px solid var(--tp-border-color);
+  background: var(--tp-bg-gray);
+  color: var(--tp-text-dark);
+}
+
+.therapist-profile-container .tp-crop-confirm {
+  border: 1px solid var(--tp-primary-plum);
+  background: var(--tp-primary-plum);
+  color: #ffffff;
+}
+
+.therapist-profile-container .tp-crop-cancel:disabled,
+.therapist-profile-container .tp-crop-confirm:disabled,
+.therapist-profile-container .tp-crop-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (max-width: 480px) {
+  .therapist-profile-container .tp-crop-dialog {
+    padding: 18px;
+  }
+
+  .therapist-profile-container .tp-crop-viewport {
+    width: min(100%, 300px);
+  }
+}
+
+.therapist-profile-container .tp-submit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.therapist-profile-container .tp-submit-loader {
+  width: 64px;
+  height: 64px;
+  border: 6px solid var(--tp-primary-plum);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: tp-submit-spin 0.8s linear infinite;
+}
+
+@keyframes tp-submit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .therapist-profile-container .tp-submit-loader {
+    animation-duration: 1.6s;
+  }
+}

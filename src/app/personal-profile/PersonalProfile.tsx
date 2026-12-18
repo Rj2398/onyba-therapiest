@@ -1466,7 +1466,7 @@ const PersonalProfile = () => {
                       if (therapistProfile?.description) {
                         const desc = therapistProfile.description;
                         return desc.length > 45
-                          ? desc.substring(0, 42) + "..."
+                          ? desc
                           : desc;
                       }
                       return "Clinical Psychologist . RCI Registered";

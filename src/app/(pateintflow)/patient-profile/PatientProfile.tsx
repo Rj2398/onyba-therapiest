@@ -10,6 +10,7 @@ import { FaChevronRight } from "react-icons/fa6";
 import { requestApi } from "@/src/utils/api";
 import { timeFormat } from "@/src/utils/timeFormat";
 import { formatDate } from "@/src/utils/dateFormat";
+import { Base_image_url } from "@/src/config";
 
 
 interface PatientDetails {
@@ -49,6 +50,7 @@ interface PatientDetails {
   insurance_company?: string | null;
   is_aisummary?: boolean | string | null;
   ai_summary?: unknown;
+  
 }
 
 interface SessionItem {
@@ -67,9 +69,31 @@ interface SessionItem {
   payment_type: string | null;
   status?: string;
  payment_status?: string;
+ session_status?: string | null | undefined;
 
  
 }
+
+const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
+
+const getPatientProfileImage = (
+  profileImage: PatientDetails["profile_image"]
+): string => {
+  const imagePath =
+    typeof profileImage === "string"
+      ? profileImage.trim()
+      : profileImage?.url?.trim() || profileImage?.src?.trim() || "";
+  if (!imagePath) return DEFAULT_PROFILE_IMAGE;
+  if (/^(https?:\/\/|data:)/i.test(imagePath)) return imagePath;
+  return `${Base_image_url}${imagePath.replace(/^\/+/, "")}`;
+};
+
+const handlePatientProfileImageError = (
+  event: React.SyntheticEvent<HTMLImageElement>
+) => {
+  event.currentTarget.onerror = null;
+  event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+};
 
 const getSavedPatientProfilePage = (patientId: string | null): number => {
   if (typeof window === "undefined" || !patientId) return 1;
@@ -205,7 +229,7 @@ const PatientProfile = () => {
 
   // Helper to determine session status dynamically
   const getSessionStatus = (session: SessionItem) => {
-    if (session.status) return session.status;
+    if (session.status) return session?.session_status ;
 
     try {
       const datePart = session.session_date?.split("T")[0];
@@ -364,18 +388,10 @@ const PatientProfile = () => {
               <div className="dbt-pcard-section dbt-pcard-profile">
                 <div className="dbt-pcard-avatar-wrapper">
                   <img
-                    src={
-                      typeof patientInfo.profile_image === "string"
-                        ? patientInfo.profile_image
-                        : patientInfo.profile_image &&
-                          typeof patientInfo.profile_image === "object" &&
-                          "url" in patientInfo.profile_image
-                          ? patientInfo.profile_image.url ||
-                          "/images/dash-user-icon.svg"
-                          : "/images/dash-user-icon.svg"
-                    }
+                    src={getPatientProfileImage(patientInfo.profile_image)}
                     alt={patientInfo.name || "Patient"}
                     className="dbt-pcard-avatar-img"
+                    onError={handlePatientProfileImageError}
                   />
                 </div>
                 <div className="dbt-pcard-meta-main">
@@ -829,9 +845,9 @@ const PatientProfile = () => {
                   ) : sessionsList.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={7}
                         className="dbt4-center-text"
-                        style={{ textAlign: "center", padding: "20px" }}
+                        // style={{ textAlign: "center", padding: "20px" }}
                       >
                         No Records Found
                       </td>
@@ -860,14 +876,14 @@ const PatientProfile = () => {
                           <td>
                             <span
                               className={`dbt-badge-mode mode-${session.session_mode.toLowerCase() ===
-                                "in-person"
+                                "in_person"
                                 ? "person"
                                 : "online"
                                 }`}
                             >
                               {session.session_mode.toLowerCase() ===
-                                "in-person"
-                                ? "In-Person"
+                                "in_person"
+                                ? "In Person"
                                 : "Online"}
                             </span>
                           </td>
@@ -898,11 +914,11 @@ const PatientProfile = () => {
                           </td>
                           <td>
                             <span
-                              className={`dbt-badge-status status-${status
+                              className={`dbt-badge-status status-${session?.session_status??""
                                 .toLowerCase()
                                 .replace(" ", "-")}`}
                             >
-                              {status}
+                              {session?.session_status}
                             </span>
                           </td>
 

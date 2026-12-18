@@ -6,6 +6,7 @@ import ProfileUnderReviewPopup from "@/src/component/createprofilepopups/Profile
 import SubmitProfile from "@/src/component/createprofilepopups/SubmitProfile";
 import OtpVerificationPopup from "@/src/component/createprofilepopups/OtpVerificationPopup";
 import React, { useRef, useState, useEffect } from "react";
+import Image from "next/image";
 import { useAuth } from "@/src/app/UserProvider";
 import { useRouter } from "next/navigation";
 import { requestApi } from "@/src/utils/api";
@@ -640,9 +641,93 @@ const MyProfile = () => {
   const [errors, setErrors] = useState<any>({});
 
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const cropViewportRef = useRef<HTMLDivElement>(null);
+  const cropImageRef = useRef<HTMLImageElement>(null);
+  const pendingPhotoUrlRef = useRef("");
+  const profilePhotoUrlRef = useRef("");
+  const dragStartRef = useRef<{
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
   const certInputRef = useRef<HTMLInputElement>(null);
   const streetTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const clinicTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [pendingPhotoUrl, setPendingPhotoUrl] = useState("");
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState("");
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
+  const [cropViewportSize, setCropViewportSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+  const [cropImageSize, setCropImageSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+  const [isCropping, setIsCropping] = useState(false);
+
+  const clearPendingPhoto = () => {
+    if (pendingPhotoUrlRef.current) {
+      URL.revokeObjectURL(pendingPhotoUrlRef.current);
+      pendingPhotoUrlRef.current = "";
+    }
+    setPendingPhotoUrl("");
+    setPendingPhoto(null);
+    setCropViewportSize(null);
+    setCropImageSize(null);
+  };
+
+  useEffect(
+    () => () => {
+      if (pendingPhotoUrlRef.current) {
+        URL.revokeObjectURL(pendingPhotoUrlRef.current);
+      }
+      if (profilePhotoUrlRef.current) {
+        URL.revokeObjectURL(profilePhotoUrlRef.current);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!pendingPhoto) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isCropping) {
+        if (pendingPhotoUrlRef.current) {
+          URL.revokeObjectURL(pendingPhotoUrlRef.current);
+          pendingPhotoUrlRef.current = "";
+        }
+        setPendingPhotoUrl("");
+        setPendingPhoto(null);
+        setCropViewportSize(null);
+        setCropImageSize(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingPhoto, isCropping]);
+
+  useEffect(() => {
+    if (!pendingPhoto) return;
+
+    const handleResize = () => {
+      const bounds = cropViewportRef.current;
+      if (bounds) {
+        setCropViewportSize({
+          width: bounds.clientWidth,
+          height: bounds.clientHeight,
+        });
+      }
+    };
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [pendingPhoto]);
 
   const [streetSuggestions, setStreetSuggestions] = useState<any[]>([]);
   const [clinicSuggestions, setClinicSuggestions] = useState<any[]>([]);
@@ -803,12 +888,203 @@ const MyProfile = () => {
     if (errors[name]) setErrors((prev: any) => ({ ...prev, [name]: null }));
   };
 
-  const handlePhotoUpload = (e: any) => {
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setFormData((prev: any) => ({ ...prev, userImage: file }));
-      if (errors.profile_image)
-        setErrors((prev: any) => ({ ...prev, profile_image: null }));
+    e.target.value = "";
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select an image file");
+      return;
+    }
+
+    if (pendingPhotoUrlRef.current) {
+      URL.revokeObjectURL(pendingPhotoUrlRef.current);
+    }
+    const objectUrl = URL.createObjectURL(file);
+    pendingPhotoUrlRef.current = objectUrl;
+    setPendingPhotoUrl(objectUrl);
+    setCropZoom(1);
+    setCropOffset({ x: 0, y: 0 });
+    setCropViewportSize(null);
+    setCropImageSize(null);
+    setPendingPhoto(file);
+  };
+
+  const getCropImageLayout = () => {
+    if (!cropViewportSize || !cropImageSize) return null;
+
+    const { width, height } = cropViewportSize;
+    const scale =
+      Math.max(width / cropImageSize.width, height / cropImageSize.height) *
+      cropZoom;
+    const imageWidth = cropImageSize.width * scale;
+    const imageHeight = cropImageSize.height * scale;
+    const maxOffsetX = Math.max(0, (imageWidth - width) / 2);
+    const maxOffsetY = Math.max(0, (imageHeight - height) / 2);
+    const offsetX = Math.max(-maxOffsetX, Math.min(maxOffsetX, cropOffset.x));
+    const offsetY = Math.max(-maxOffsetY, Math.min(maxOffsetY, cropOffset.y));
+
+    return {
+      width,
+      height,
+      scale,
+      imageWidth,
+      imageHeight,
+      left: (width - imageWidth) / 2 + offsetX,
+      top: (height - imageHeight) / 2 + offsetY,
+      maxOffsetX,
+      maxOffsetY,
+    };
+  };
+
+  const handleCropZoomChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const nextZoom = Number(event.target.value);
+    if (cropViewportSize && cropImageSize) {
+      const scale =
+        Math.max(
+          cropViewportSize.width / cropImageSize.width,
+          cropViewportSize.height / cropImageSize.height
+        ) * nextZoom;
+      const maxOffsetX = Math.max(
+        0,
+        (cropImageSize.width * scale - cropViewportSize.width) / 2
+      );
+      const maxOffsetY = Math.max(
+        0,
+        (cropImageSize.height * scale - cropViewportSize.height) / 2
+      );
+      setCropOffset((current) => ({
+        x: Math.max(-maxOffsetX, Math.min(maxOffsetX, current.x)),
+        y: Math.max(-maxOffsetY, Math.min(maxOffsetY, current.y)),
+      }));
+    }
+    setCropZoom(nextZoom);
+  };
+
+  const handleCropPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!cropImageSize) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      offsetX: cropOffset.x,
+      offsetY: cropOffset.y,
+    };
+  };
+
+  const handleCropPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const dragStart = dragStartRef.current;
+    const layout = getCropImageLayout();
+    if (!dragStart || !layout) return;
+
+    setCropOffset({
+      x: Math.max(
+        -layout.maxOffsetX,
+        Math.min(
+          layout.maxOffsetX,
+          dragStart.offsetX + event.clientX - dragStart.x
+        )
+      ),
+      y: Math.max(
+        -layout.maxOffsetY,
+        Math.min(
+          layout.maxOffsetY,
+          dragStart.offsetY + event.clientY - dragStart.y
+        )
+      ),
+    });
+  };
+
+  const handleConfirmCrop = () => {
+    const image = cropImageRef.current;
+    const layout = getCropImageLayout();
+    if (!image || !layout || !pendingPhoto || !cropImageSize) {
+      toast.error("Please wait for the image to finish loading");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    const outputSize = 512;
+    canvas.width = outputSize;
+    canvas.height = outputSize;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      toast.error("Unable to crop this image. Please try another photo.");
+      return;
+    }
+
+    const sourceX = Math.max(0, -layout.left / layout.scale);
+    const sourceY = Math.max(0, -layout.top / layout.scale);
+    const sourceSize = layout.width / layout.scale;
+    const outputType =
+      pendingPhoto.type === "image/png"
+        ? "image/png"
+        : pendingPhoto.type === "image/webp"
+          ? "image/webp"
+          : "image/jpeg";
+
+    try {
+      if (outputType === "image/jpeg") {
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, outputSize, outputSize);
+      }
+
+      context.drawImage(
+        image,
+        sourceX,
+        sourceY,
+        sourceSize,
+        sourceSize,
+        0,
+        0,
+        outputSize,
+        outputSize
+      );
+
+      setIsCropping(true);
+      canvas.toBlob(
+        (blob) => {
+          setIsCropping(false);
+          if (!blob) {
+            toast.error("Unable to crop this image. Please try another photo.");
+            return;
+          }
+
+          const baseName =
+            pendingPhoto.name.replace(/\.[^/.]+$/, "") || "profile-photo";
+          const mimeType = blob.type || outputType;
+          const extension =
+            mimeType === "image/png"
+              ? "png"
+              : mimeType === "image/webp"
+                ? "webp"
+                : "jpg";
+          const croppedPhoto = new File(
+            [blob],
+            `${baseName}-cropped.${extension}`,
+            { type: mimeType }
+          );
+
+          setFormData((prev: object) => ({ ...prev, userImage: croppedPhoto }));
+          if (profilePhotoUrlRef.current) {
+            URL.revokeObjectURL(profilePhotoUrlRef.current);
+          }
+          const profileObjectUrl = URL.createObjectURL(croppedPhoto);
+          profilePhotoUrlRef.current = profileObjectUrl;
+          setProfilePhotoUrl(profileObjectUrl);
+          if (errors.profile_image) {
+            setErrors((prev: object) => ({ ...prev, profile_image: null }));
+          }
+          clearPendingPhoto();
+        },
+        outputType,
+        0.92
+      );
+    } catch (error) {
+      setIsCropping(false);
+      console.error("Error cropping profile photo:", error);
+      toast.error("Unable to crop this image. Please try another photo.");
     }
   };
 
@@ -1260,6 +1536,8 @@ const MyProfile = () => {
       }
     }
   };
+  const cropLayout = getCropImageLayout();
+
   if (isLoading) {
     return (
       <div
@@ -1309,9 +1587,9 @@ const MyProfile = () => {
 
               <div className="tp-avatar-uploader mb-4">
                 <div className="avatar-preview">
-                  {formData.userImage ? (
+                  {formData.userImage && profilePhotoUrl ? (
                     <img
-                      src={URL.createObjectURL(formData.userImage)}
+                      src={profilePhotoUrl}
                       alt="Preview"
                       style={{
                         width: "100%",
@@ -1362,16 +1640,6 @@ const MyProfile = () => {
                   type="button"
                   className="tp-btn-secondary"
                   onClick={() => photoInputRef.current?.click()}
-                  style={{
-                    backgroundColor: "#ffffff",
-                    border: "1.5px solid #6D5456",
-                    color: "#6D5456",
-                    borderRadius: "9999px",
-                    padding: "10px 26px",
-                    fontSize: "14px",
-                    fontWeight: "400",
-                    cursor: "pointer",
-                  }}
                 >
                   Upload Photo
                 </button>
@@ -2721,14 +2989,144 @@ const MyProfile = () => {
                 type="submit"
                 className="tp-btn-primary"
                 disabled={isSubmitting || isProfileUnderReview}
+                aria-busy={isSubmitting}
               >
-                {isSubmitting
-                  ? "Submitting..."
-                  : "Submit Profile for Review"}
+                <span aria-live="polite">
+                  {isSubmitting
+                    ? "Submitting..."
+                    : "Submit Profile for Review"}
+                </span>
               </button>
             </div>
           </form>
         </div>
+        {pendingPhoto && pendingPhotoUrl && (
+          <div
+            className="tp-crop-overlay"
+            onClick={() => {
+              if (!isCropping) {
+                clearPendingPhoto();
+              }
+            }}
+          >
+            <section
+              className="tp-crop-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="tp-crop-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <header className="tp-crop-header">
+                <div>
+                  <h2 id="tp-crop-title">Crop profile photo</h2>
+                  <p>Drag the image to position it, then adjust the zoom.</p>
+                </div>
+                <button
+                  type="button"
+                  className="tp-crop-close"
+                  aria-label="Close crop dialog"
+                  disabled={isCropping}
+                  onClick={clearPendingPhoto}
+                >
+                  &times;
+                </button>
+              </header>
+
+              <div
+                ref={cropViewportRef}
+                className="tp-crop-viewport"
+                onPointerDown={handleCropPointerDown}
+                onPointerMove={handleCropPointerMove}
+                onPointerUp={() => {
+                  dragStartRef.current = null;
+                }}
+                onPointerCancel={() => {
+                  dragStartRef.current = null;
+                }}
+              >
+                <Image
+                  ref={cropImageRef}
+                  src={pendingPhotoUrl}
+                  alt="Selected photo crop preview"
+                  width={cropLayout?.imageWidth || 1}
+                  height={cropLayout?.imageHeight || 1}
+                  unoptimized
+                  draggable={false}
+                  onLoad={(event) => {
+                    const viewport = event.currentTarget.parentElement;
+                    if (viewport) {
+                      setCropViewportSize({
+                        width: viewport.clientWidth,
+                        height: viewport.clientHeight,
+                      });
+                    }
+                    setCropImageSize({
+                      width: event.currentTarget.naturalWidth,
+                      height: event.currentTarget.naturalHeight,
+                    });
+                    setCropZoom(1);
+                    setCropOffset({ x: 0, y: 0 });
+                  }}
+                  onError={() => {
+                    toast.error("Unable to load this image. Please try another photo.");
+                    clearPendingPhoto();
+                  }}
+                  style={
+                    cropLayout
+                      ? {
+                          width: cropLayout.imageWidth,
+                          height: cropLayout.imageHeight,
+                          left: cropLayout.left,
+                          top: cropLayout.top,
+                        }
+                      : { visibility: "hidden" }
+                  }
+                />
+              </div>
+
+              <label className="tp-crop-zoom">
+                <span>Zoom</span>
+                <input
+                  type="range"
+                  min="1"
+                  max="3"
+                  step="0.01"
+                  value={cropZoom}
+                  onChange={handleCropZoomChange}
+                  aria-label="Zoom crop"
+                />
+              </label>
+
+              <footer className="tp-crop-actions">
+                <button
+                  type="button"
+                  className="tp-crop-cancel"
+                  disabled={isCropping}
+                  onClick={clearPendingPhoto}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="tp-crop-confirm"
+                  disabled={!cropImageSize || isCropping}
+                  onClick={handleConfirmCrop}
+                >
+                  {isCropping ? "Cropping..." : "Use photo"}
+                </button>
+              </footer>
+            </section>
+          </div>
+        )}
+        {isSubmitting && (
+          <div
+            className="tp-submit-overlay"
+            role="status"
+            aria-label="Submitting profile"
+          >
+            <span className="tp-submit-loader" aria-hidden="true" />
+          </div>
+        )}
       </div>
 
       <SubmitProfile

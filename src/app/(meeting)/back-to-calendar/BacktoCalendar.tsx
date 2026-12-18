@@ -1003,6 +1003,25 @@ if (
       if (typeof window !== "undefined") {
         try {
           const bootstrap = (window as any).bootstrap;
+          // SHIVM NEW CHANGE START: Cleanly close Header's #endSessionModal before opening #sessionCompletedModal
+          ["endSessionModal", "aiSummaryModal"].forEach((id) => {
+            const openModalEl = document.getElementById(id);
+            if (openModalEl) {
+              const instance = bootstrap?.Modal?.getInstance?.(openModalEl);
+              if (instance?.dispose) {
+                instance.dispose();
+              }
+              openModalEl.classList.remove("show");
+              openModalEl.style.display = "none";
+              openModalEl.setAttribute("aria-hidden", "true");
+            }
+          });
+          document.body.classList.remove("modal-open");
+          document.body.style.removeProperty("overflow");
+          document.body.style.removeProperty("padding-right");
+          document.querySelectorAll(".modal-backdrop").forEach((el) => el.remove());
+          // SHIVM NEW CHANGE END
+
           if (bootstrap) {
             const completedModalEl =
               document.getElementById("sessionCompletedModal") ||

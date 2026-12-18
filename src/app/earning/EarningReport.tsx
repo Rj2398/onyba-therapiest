@@ -19,6 +19,30 @@ const formatCurrency = (
 ) =>
   formatBaseCurrency(value, fallback.replace(/^\$/, "€")).replace(/^\$/, "€");
 
+const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
+
+const getEarningPatientAvatar = (avatar: unknown): string => {
+  let imagePath = "";
+  if (typeof avatar === "string") {
+    imagePath = avatar.trim();
+  } else if (avatar && typeof avatar === "object") {
+    const image = avatar as Record<string, unknown>;
+    const source = image.url || image.src;
+    imagePath = typeof source === "string" ? source.trim() : "";
+  }
+
+  if (!imagePath) return DEFAULT_PROFILE_IMAGE;
+  if (/^(https?:\/\/|data:)/i.test(imagePath)) return imagePath;
+  return `${Base_image_url}${imagePath.replace(/^\/+/, "")}`;
+};
+
+const handleEarningPatientAvatarError = (
+  event: React.SyntheticEvent<HTMLImageElement>
+) => {
+  event.currentTarget.onerror = null;
+  event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+};
+
 const getSavedEarningPage = (key: string): number => {
   if (typeof window === "undefined") return 1;
 
@@ -1385,12 +1409,10 @@ const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
                         session.patient?.full_name ||
                         session.name ||
                         "N/A";
-                      const patientAvatar =
-                        session.patient_avatar ||
-                        session.avatar ||
-                        session.patient?.profile_image ||
-                        session.patient?.avatar ||
-                        "images/dash-user-icon.svg";
+                      const patientAvatar = getEarningPatientAvatar(
+                        session?.profile_image ||
+                        session.patient?.avatar
+                      );
                       const patientAge =
                         session.age ||
                         session.patient_age ||
@@ -1483,6 +1505,7 @@ const handleExcelChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
                               src={patientAvatar}
                               alt="User"
                               className="dbt-avatar"
+                              onError={handleEarningPatientAvatarError}
                             />
                             <div className="dbt-profile-info">
                               <span className="dbt-name">{patientName}</span>

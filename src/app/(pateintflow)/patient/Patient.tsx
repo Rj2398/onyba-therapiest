@@ -8,6 +8,7 @@ import { timeFormat } from "@/src/utils/timeFormat";
 import { formatDate } from "@/src/utils/dateFormat";
 import AgendaCalendarPopup from "@/src/component/AgendaCalendarPopup";
 import DateRangePicker from "@/src/component/DateRangePicker";
+import { Base_image_url } from "@/src/config";
 
 interface PatientItem {
   id: number;
@@ -27,6 +28,27 @@ interface PatientItem {
   next_session_start_time?: string | null;
   next_session_end_time?: string | null;
 }
+
+const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
+
+const getPatientProfileImage = (
+  profileImage: PatientItem["profile_image"]
+): string => {
+  const imagePath =
+    typeof profileImage === "string"
+      ? profileImage.trim()
+      : profileImage?.url?.trim() || profileImage?.src?.trim() || "";
+  if (!imagePath) return DEFAULT_PROFILE_IMAGE;
+  if (/^(https?:\/\/|data:)/i.test(imagePath)) return imagePath;
+  return `${Base_image_url}${imagePath.replace(/^\/+/, "")}`;
+};
+
+const handlePatientProfileImageError = (
+  event: React.SyntheticEvent<HTMLImageElement>
+) => {
+  event.currentTarget.onerror = null;
+  event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+};
 
 const Patient = () => {
   const [searchPatients, setSearchPatients] = useState("");
@@ -346,11 +368,9 @@ const Patient = () => {
                 ) : (
                   patientsList.map((patient, index) => {
                     const historyNum = patient.history_number ?? patient.historyNo ?? "—";
-                    const avatarUrl = typeof patient.profile_image === "string"
-                      ? patient.profile_image
-                      : patient.profile_image && typeof patient.profile_image === "object" && "url" in patient.profile_image
-                        ? (patient.profile_image as any).url || "/images/dash-user-icon.svg"
-                        : "/images/dash-user-icon.svg";
+                    const avatarUrl = getPatientProfileImage(
+                      patient.profile_image
+                    );
                     const patientName = patient.name || (patient.email ? patient.email.split("@")[0] : `Patient #${patient.id || index + 1}`);
 
                     return (
@@ -361,6 +381,7 @@ const Patient = () => {
                             src={avatarUrl}
                             alt="User"
                             className="dbt-avatar"
+                            onError={handlePatientProfileImageError}
                           />
                           <div className="dbt-profile-info">
                             <span className="dbt-name">

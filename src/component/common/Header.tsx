@@ -8,6 +8,15 @@ import { Base_image_url } from '@/src/config';
 import { requestApi } from '@/src/utils/api';
 import NotificationDropdown from './NotificationDropdown';
 
+const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
+
+const handleHeaderProfileImageError = (
+    event: React.SyntheticEvent<HTMLImageElement>
+) => {
+    event.currentTarget.onerror = null;
+    event.currentTarget.src = DEFAULT_PROFILE_IMAGE;
+};
+
 const languages = [
     {
         id: 1,
@@ -270,7 +279,7 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
 
     const getAvatarSrc = () => {
         const rawImg = therapistProfile?.profile_image || userDetails?.userImage || userDetails?.profile_image || userDetails?.user?.profile_image || userDetails?.data?.user?.profile_image || userDetails?.user_details?.[0]?.profile_image;
-        if (!rawImg) return "/images/header-user-right-profile.svg";
+        if (!rawImg) return DEFAULT_PROFILE_IMAGE;
         if (typeof rawImg === 'string') {
             if (rawImg.startsWith('http') || rawImg.startsWith('data:') || rawImg.startsWith('/')) {
                 return rawImg;
@@ -280,7 +289,7 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
         try {
             return URL.createObjectURL(rawImg);
         } catch (e) {
-            return "/images/header-user-right-profile.svg";
+            return DEFAULT_PROFILE_IMAGE;
         }
     };
 
@@ -356,7 +365,12 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
 
 
                         <button type="button" onClick={() => router.push("/personal-profile")} className="gl-user-avatar-block">
-                            <img src={getAvatarSrc()} alt="User Profile" className="gl-user-avatar" />
+                            <img
+                                src={getAvatarSrc()}
+                                alt="User Profile"
+                                className="gl-user-avatar"
+                                onError={handleHeaderProfileImageError}
+                            />
                             <p className="profile-header-text">
                                 {therapistProfile?.name ? `Dr. ${therapistProfile.name}`.trim() : (() => {
                                     const rawName = userDetails?.full_name || userDetails?.name || userDetails?.user?.name || userDetails?.data?.user?.name || userDetails?.user_details?.[0]?.name;
@@ -425,39 +439,41 @@ const HeaderContent = ({ isMiniSidebar }: { isMiniSidebar: boolean }) => {
                                     if (isSessionFormLocked) return;
                                     const params = new URLSearchParams(searchParams?.toString() || "");
                                     params.set("is_rejoin", "true");
-                                    window.open(`/final-back-to-agenda?${params.toString()}`);
+                                    router.push(`/final-back-to-agenda?${params.toString()}`);
                                 }}
                             >
                                 View Filled Form
                             </button>
-                            <button
-                                type="button"
-                                className="action-btn-base action-btn-outline"
-                                data-bs-toggle={isVideoConferencePage && !isTherapistCallEnded ? undefined : "modal"}
-                                data-bs-target={isVideoConferencePage && !isTherapistCallEnded ? undefined : "#endSessionModal"}
-                                disabled={isVideoConferencePage && !isTherapistCallEnded}
-                                style={
-                                    isVideoConferencePage && !isTherapistCallEnded
-                                        ? { opacity: 0.5, cursor: "not-allowed" }
-                                        : undefined
-                                }
-                                title={
-                                    isVideoConferencePage && !isTherapistCallEnded
-                                        ? "Please click End Call first before ending the session"
-                                        : "End Session"
-                                }
-                            >
-                                <span className="action-btn-icon">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                                        <polyline points="9 16 11 18 15 14"></polyline>
-                                    </svg>
-                                </span>
-                                End Session
-                            </button>
+                            {!isVideoConferencePage && (
+                                <button
+                                    type="button"
+                                    className="action-btn-base action-btn-outline"
+                                    data-bs-toggle={isVideoConferencePage && !isTherapistCallEnded ? undefined : "modal"}
+                                    data-bs-target={isVideoConferencePage && !isTherapistCallEnded ? undefined : "#endSessionModal"}
+                                    disabled={isVideoConferencePage && !isTherapistCallEnded}
+                                    style={
+                                        isVideoConferencePage && !isTherapistCallEnded
+                                            ? { opacity: 0.5, cursor: "not-allowed" }
+                                            : undefined
+                                    }
+                                    title={
+                                        isVideoConferencePage && !isTherapistCallEnded
+                                            ? "Please click End Call first before ending the session"
+                                            : "End Session"
+                                    }
+                                >
+                                    <span className="action-btn-icon">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                            <line x1="16" y1="2" x2="16" y2="6"></line>
+                                            <line x1="8" y1="2" x2="8" y2="6"></line>
+                                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                                            <polyline points="9 16 11 18 15 14"></polyline>
+                                        </svg>
+                                    </span>
+                                    End Session
+                                </button>
+                            )}
 
                         </div>
                     </div>
