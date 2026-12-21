@@ -700,7 +700,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                   >
                     <option value="" disabled>
                       {patientList.length === 0
-                        ? "add clinic patients"
+                        ? "Add Clinic Patients"
                         : "Select patient"}
                     </option>
                     {patientList.map((p) => (
