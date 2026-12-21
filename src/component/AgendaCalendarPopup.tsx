@@ -10,6 +10,7 @@ import { requestApi } from "@/src/utils/api";
 import { GiLegArmor } from "react-icons/gi";
 import Link from "next/dist/client/link";
 import AddPatientPopup, { getTherapistId } from "./AddPatientPopup";
+import { timeFormat as formatTime } from "@/src/utils/timeFormat";
 
 export interface Patient {
   id: string;
@@ -541,8 +542,8 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
     try {
       const session_date = selectedDateString;
       // Pick exact start_time and end_time directly from the chosen slot
-      const session_start_time = selectedSlot.start_time;
-      const session_end_time = selectedSlot.end_time;
+      const session_start_time = formatTime(selectedSlot.start_time);
+      const session_end_time = formatTime(selectedSlot.end_time);
       const patient_type = "clinic_patient";
 
       if (isReschedule && sessionId) {
@@ -940,11 +941,11 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                           </div>
                         ))
                       ) : (
-                        <p className="text-muted small p-2">
+                        <span className="text-muted small p-2" style={{width:"217px"}}>
                           {selectedDay
                             ? "No slots available for this date."
                             : "Select a date to view slots."}
-                        </p>
+                        </span>
                       )}
                     </div>
                   </div>

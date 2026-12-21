@@ -637,7 +637,7 @@ const BackToAgendaContent = () => {
                   d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"
                 />
               </svg>
-              Back to Agendas
+              Back to Agendas  
             </Link>
             <div className="patient-nav-container">
               {!shouldHideActionButtons && (
@@ -807,10 +807,9 @@ const BackToAgendaContent = () => {
               <div className="dbt-pcard-info-row">
                 Time -:{" "}
                 <span>
-                  {formatTimeRange(
-                    sessionData?.session_start_time,
-                    sessionData?.session_end_time
-                  ) || "N/A"}
+                  {
+                    `${sessionData?.session_start_time} - ${sessionData?.session_end_time}`
+                  || "N/A"}
                 </span>
               </div>
               <div className="dbt-consent-checkbox">
