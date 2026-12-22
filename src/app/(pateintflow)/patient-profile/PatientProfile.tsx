@@ -918,7 +918,9 @@ const PatientProfile = () => {
                                 .toLowerCase()
                                 .replace(" ", "-")}`}
                             >
-                              {session?.session_status}
+                              {session?.session_status
+                                ? session.session_status.charAt(0).toUpperCase() + session.session_status.slice(1)
+                                : "-"}
                             </span>
                           </td>
 

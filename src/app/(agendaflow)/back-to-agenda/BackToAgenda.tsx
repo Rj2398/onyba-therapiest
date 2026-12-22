@@ -710,6 +710,29 @@ const BackToAgendaContent = () => {
   );
   const formattedRemainingAmount = `€${remainingAmountNum.toFixed(2)}`;
 
+  // SHIVM NEW CHANGE START: Track whether full/final payment is already completed so Collect Payment disables after payment
+  const rawPaymentStatusVal = String(
+    rawPaymentDetails?.session_payment_status ||
+    sessionData?.payment_status ||
+    ""
+  )
+    .toLowerCase()
+    .trim();
+
+  const isPaymentDone = Boolean(
+    (totalSessionAmountNum > 0 &&
+      totalPaidSoFar > 0 &&
+      remainingAmountNum <= 0) ||
+    clinicPaymentList.some(
+      (p: Record<string, unknown>) =>
+        String(p?.payment_type || "").toLowerCase().trim() === "full_payment"
+    ) ||
+    ["paid", "completed", "full_payment", "success"].includes(
+      rawPaymentStatusVal
+    )
+  );
+  // SHIVM NEW CHANGE END
+
   // SHIVM NEW CHANGE START: Payment method display & valid patient sessions
   const rawRecordedPaymentMethod =
     rawPaymentDetails?.payment_method ||
@@ -889,11 +912,16 @@ const BackToAgendaContent = () => {
       return;
     }
 
-    // SHIVM NEW CHANGE START: Require session completion before collecting payment
+    // SHIVM NEW CHANGE START: Require session completion and prevent duplicate payment once paid
     if (!isCompleted) {
       toast.error(
         "Payment can only be collected after the session is completed."
       );
+      return;
+    }
+
+    if (isPaymentDone) {
+      toast.error("Payment has already been completed for this session.");
       return;
     }
     // SHIVM NEW CHANGE END
@@ -1259,10 +1287,11 @@ const BackToAgendaContent = () => {
               <div className="dbt-pcard-info-row">
                 Time -:{" "}
                 <span>
-                  {formatTimeRange(
-                    sessionData?.session_start_time,
-                    sessionData?.session_end_time
-                  ) || "N/A"}
+
+                  {sessionData?.session_start_time && sessionData?.session_end_time
+                    ? `${sessionData.session_start_time} - ${sessionData.session_end_time}`
+                    : "N/A"}
+
                 </span>
               </div>
               <div className="dbt-consent-checkbox">
@@ -1935,16 +1964,19 @@ const BackToAgendaContent = () => {
                 )}
 
                 <div className="cp-actions-row">
-                  {/* SHIVM NEW CHANGE START: Disable Collect Payment button until session is completed */}
+                  {/* SHIVM NEW CHANGE START: Disable Collect Payment button until session is completed and once payment is done */}
                   <button
                     type="button"
                     className="cp-btn-primary"
                     onClick={handleCollectPayment}
-                    disabled={!isCompleted || isCollectingPayment}
+                    disabled={!isCompleted || isPaymentDone || isCollectingPayment}
                     style={{
-                      opacity: !isCompleted || isCollectingPayment ? 0.6 : 1,
+                      opacity:
+                        !isCompleted || isPaymentDone || isCollectingPayment
+                          ? 0.6
+                          : 1,
                       cursor:
-                        !isCompleted || isCollectingPayment
+                        !isCompleted || isPaymentDone || isCollectingPayment
                           ? "not-allowed"
                           : "pointer",
                       border: "none",
@@ -1952,7 +1984,9 @@ const BackToAgendaContent = () => {
                     title={
                       !isCompleted
                         ? "Payment can only be collected after the session is completed."
-                        : undefined
+                        : isPaymentDone
+                          ? "Payment has already been completed for this session."
+                          : undefined
                     }
                   >
                     {isCollectingPayment ? "Processing..." : "Collect Payment"}

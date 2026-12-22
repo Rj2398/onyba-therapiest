@@ -678,13 +678,13 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
               <div className="modal-body">
                 {/* Patient Selection */}
                 <div className="agd-popup-form-group">
-                  <label className="agd-popup-label" style={{display:"inline-block"}}>
+                  <label className="agd-popup-label" style={{ display: "inline-block" }}>
                     Patient Name*{" "}
                     <button
                       type="button"
                       onClick={(e) => {
                         setIsAddPatientOpen(true);
-                     
+
                       }}
                       className="dbt4-cta-add-patient"
                       style={{ border: "none", cursor: "pointer" }}
@@ -941,7 +941,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                           </div>
                         ))
                       ) : (
-                        <span className="text-muted small p-2" style={{width:"217px"}}>
+                        <span className="text-muted small p-2" style={{ width: "217px" }}>
                           {selectedDay
                             ? "No slots available for this date."
                             : "Select a date to view slots."}
@@ -1021,7 +1021,7 @@ const AgendaCalendarPopup: React.FC<AgendaCalendarPopupProps> = ({
                     <div className="agd-popup-summary-item">
                       <span className="agd-popup-summary-lbl">User Type</span>
                       <span className="agd-popup-summary-val">
-                        clinic patient
+                        Clinic Patient
                       </span>
                     </div>
                     <div className="agd-popup-summary-item">
