@@ -7,6 +7,7 @@ import { IoMdCopy } from "react-icons/io";
 import toast from "react-hot-toast";
 import { requestApi } from "@/src/utils/api";
 import DateRangePicker from "@/src/component/DateRangePicker";
+import { RxArrowTopLeft } from "react-icons/rx";
 
 const formatYMD = (date: Date) => {
   const y = date.getFullYear();
@@ -629,6 +630,7 @@ const AgendaContent = () => {
   const handleEventClick = (event: any, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const sessionId = event.appId || event.id;
+    // SHIVM NEW CHANGE START: Handle all clinic_patient variants consistently when routing to /back-to-agenda
     const rawType = (
       event?.patient_type ||
       event?.rawPatientType ||
@@ -636,14 +638,24 @@ const AgendaContent = () => {
       ""
     )
       .toLowerCase()
-      .trim();
+      .trim()
+      .replace(/[\s-]+/g, "_");
 
-    if (rawType === "clinic_patient") {
+    if (
+      [
+        "clinic_patient",
+        "client_patient",
+        "clinic_patients",
+        "clinic",
+        "clinicpatient",
+      ].includes(rawType)
+    ) {
       router.push(
         `/back-to-agenda${sessionId ? `?therapy_session_id=${sessionId}` : ""}`
       );
       return;
     }
+    // SHIVM NEW CHANGE END
 
     const rawStatus = (
       event?.session_status ||
@@ -1632,7 +1644,7 @@ const AgendaContent = () => {
                               }`}
                             style={{
                               top: `${overlapStyle.top}px`,
-                                height: `${SESSION_CARD_HEIGHT}px`,
+                              height: `${SESSION_CARD_HEIGHT}px`,
                               // backgroundColor: '#FAE2C8',
                               backgroundColor:
                                 event.cardBackgroundColor || "#E5E7EB",

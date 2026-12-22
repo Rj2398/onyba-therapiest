@@ -82,9 +82,36 @@ const getSessionDateTime = (
 ): Date | null => {
   if (!dateStr || !timeStr) return null;
   try {
-    const datePart = dateStr.includes("T") ? dateStr.split("T")[0] : dateStr;
-    const [year, month, day] = datePart.split("-").map(Number);
-    const [hours, minutes, seconds] = timeStr.split(":").map(Number);
+    let year: number, month: number, day: number;
+
+    // SHIVM NEW CHANGE START: Match FinalAgenda local-date ISO parsing & support AM/PM time strings
+    if (dateStr.includes("T")) {
+      const parsedDate = new Date(dateStr);
+      if (isNaN(parsedDate.getTime())) return null;
+      year = parsedDate.getFullYear();
+      month = parsedDate.getMonth() + 1;
+      day = parsedDate.getDate();
+    } else {
+      [year, month, day] = dateStr.split("-").map(Number);
+    }
+
+    const cleanTime = timeStr.trim();
+    const ampmMatch = cleanTime.match(
+      /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i
+    );
+    let hours: number, minutes: number, seconds: number;
+    if (ampmMatch) {
+      hours = parseInt(ampmMatch[1], 10);
+      minutes = parseInt(ampmMatch[2], 10);
+      seconds = parseInt(ampmMatch[3] || "0", 10);
+      const meridiem = ampmMatch[4].toUpperCase();
+      if (meridiem === "PM" && hours < 12) hours += 12;
+      if (meridiem === "AM" && hours === 12) hours = 0;
+    } else {
+      const parts = cleanTime.split(":").map(Number);
+      [hours, minutes, seconds] = [parts[0], parts[1], parts[2] || 0];
+    }
+    // SHIVM NEW CHANGE END
 
     if (
       isNaN(year) ||
@@ -201,8 +228,7 @@ const BackToAgendaContent = () => {
     useState<string>("");
   // SHIVM NEW CHANGE END
 
-  const isStartedCall = Boolean(sessionData?.is_started_call);
-  const canReschedule = Boolean(sessionData?.can_reschedule);
+  // SHIVM NEW CHANGE START: Accurate started/window state & live clock timer for Start Session button
   const rawStatus = (
     sessionData?.session_status ||
     sessionData?.status ||
@@ -211,21 +237,80 @@ const BackToAgendaContent = () => {
     .toLowerCase()
     .trim();
 
+  const isStartedCall = Boolean(
+    sessionData?.is_started_call === true ||
+    sessionData?.is_started_call === 1 ||
+    sessionData?.is_started_call === "1" ||
+    sessionData?.is_started_call === "true" ||
+    ["ongoing", "in_progress", "started"].includes(rawStatus)
+  );
+  const canReschedule = Boolean(sessionData?.can_reschedule);
+
   const isCancelled = rawStatus === "cancelled" || rawStatus === "canceled";
   const isCompleted = rawStatus === "completed";
   const isUpcoming = rawStatus === "upcoming";
 
-  const isEndTimePassed = useMemo(() => {
-    if (!sessionData?.session_date || !sessionData?.session_end_time) {
-      return false;
+  const normalizedPatientType = String(
+    sessionData?.patient_type || sessionData?.patientType || ""
+  )
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, "_");
+  const isClientPatient =
+    normalizedPatientType === "client" ||
+    normalizedPatientType === "client_patient";
+
+  const sessionStart =
+    sessionData?.session_date && sessionData?.session_start_time
+      ? getSessionDateTime(
+        sessionData.session_date,
+        sessionData.session_start_time
+      )
+      : null;
+  const sessionEnd =
+    sessionData?.session_date && sessionData?.session_end_time
+      ? getSessionDateTime(
+        sessionData.session_date,
+        sessionData.session_end_time
+      )
+      : null;
+  const sessionStartTime = sessionStart?.getTime() ?? null;
+  const sessionEndTime = sessionEnd?.getTime() ?? null;
+  const serviceEditStartsAt =
+    sessionStartTime !== null ? sessionStartTime - 5 * 60 * 1000 : null;
+  const [serviceWindowTime, setServiceWindowTime] = useState(() => Date.now());
+
+  useEffect(() => {
+    const now = serviceWindowTime;
+    const candidateTimes = [
+      serviceEditStartsAt,
+      sessionStartTime,
+      sessionEndTime !== null ? sessionEndTime + 1 : null,
+    ].filter((t): t is number => t !== null && t > now);
+
+    if (candidateTimes.length === 0) {
+      return;
     }
-    const sessionEnd = getSessionDateTime(
-      sessionData.session_date,
-      sessionData.session_end_time
-    );
-    if (!sessionEnd) return false;
-    return new Date() > sessionEnd;
-  }, [sessionData?.session_date, sessionData?.session_end_time]);
+
+    const nextTransitionAt = Math.min(...candidateTimes);
+    const timerId = window.setTimeout(() => {
+      setServiceWindowTime(Date.now());
+    }, nextTransitionAt - now);
+    return () => window.clearTimeout(timerId);
+  }, [serviceEditStartsAt, sessionStartTime, sessionEndTime, serviceWindowTime]);
+
+  useEffect(() => {
+    const refreshTimeoutId = window.setTimeout(() => {
+      setServiceWindowTime(Date.now());
+    }, 0);
+    return () => window.clearTimeout(refreshTimeoutId);
+  }, [sessionStartTime, sessionEndTime]);
+
+  const isStartSessionAvailable =
+    serviceEditStartsAt === null || serviceWindowTime >= serviceEditStartsAt;
+  const isEndTimePassed =
+    sessionEndTime !== null && serviceWindowTime > sessionEndTime;
+  // SHIVM NEW CHANGE END
 
   const shouldHideActionButtons = isCancelled || isCompleted;
 
@@ -263,7 +348,12 @@ const BackToAgendaContent = () => {
         endpoint: `start-session/${session_id}`,
         method: "POST",
       });
-      if (response && response.success === true) {
+      if (
+        response &&
+        (response.success === true ||
+          response.code === 200 ||
+          response.status === true)
+      ) {
         toast.success(response.message || "Session started successfully.");
         await fetchSessionDetails();
       } else {
@@ -294,7 +384,7 @@ const BackToAgendaContent = () => {
 
   const additionalServicesList =
     Array.isArray(rawPaymentDetails?.additional_services) &&
-    rawPaymentDetails.additional_services.length > 0
+      rawPaymentDetails.additional_services.length > 0
       ? rawPaymentDetails.additional_services
       : Array.isArray(sessionData?.additional_services)
         ? sessionData.additional_services
@@ -558,7 +648,7 @@ const BackToAgendaContent = () => {
     if (failedServiceIds.length > 0) {
       toast.error(
         firstErrorMessage ||
-          "Some services could not be added. Please try again."
+        "Some services could not be added. Please try again."
       );
     }
 
@@ -799,6 +889,15 @@ const BackToAgendaContent = () => {
       return;
     }
 
+    // SHIVM NEW CHANGE START: Require session completion before collecting payment
+    if (!isCompleted) {
+      toast.error(
+        "Payment can only be collected after the session is completed."
+      );
+      return;
+    }
+    // SHIVM NEW CHANGE END
+
     // SHIVM NEW CHANGE START: Validate required Collect Payment fields
     if (!paymentMode) {
       toast.error("Please select a payment mode.");
@@ -843,7 +942,7 @@ const BackToAgendaContent = () => {
         if (failedServiceIds.length > 0) {
           toast.error(
             firstErrorMessage ||
-              "Failed to save selected additional services. Please try again."
+            "Failed to save selected additional services. Please try again."
           );
           return;
         }
@@ -962,7 +1061,8 @@ const BackToAgendaContent = () => {
             <div className="patient-nav-container">
               {!shouldHideActionButtons && (
                 <>
-                  {isEndTimePassed ? (
+                  {/* SHIVM NEW CHANGE START: Keep Start/End Session visible while active/started and enable Start Session once within start window */}
+                  {isEndTimePassed && !isStartedCall ? (
                     <button
                       type="button"
                       className="patient-link-cancel-session"
@@ -980,10 +1080,14 @@ const BackToAgendaContent = () => {
                       <button
                         type="button"
                         className="patient-link-start-session"
-                        disabled={isStartedCall || isStartingSession}
+                        disabled={
+                          isStartedCall ||
+                          isStartingSession ||
+                          !isStartSessionAvailable
+                        }
                         onClick={handleStartSession}
                         style={
-                          isStartedCall
+                          isStartedCall || !isStartSessionAvailable
                             ? { opacity: 0.6, cursor: "not-allowed" }
                             : {
                               backgroundColor: "#6c2b3b",
@@ -994,6 +1098,7 @@ const BackToAgendaContent = () => {
                       >
                         {isStartingSession ? "Starting..." : "Start Session"}
                       </button>
+                      {/* SHIVM NEW CHANGE END */}
 
                       {isStartedCall && (
                         <button
@@ -1435,7 +1540,7 @@ const BackToAgendaContent = () => {
                               {selectedAllServiceIds.length} services selected
                             </span>
 
-                            <button
+                            {/* <button
                               type="button"
                               disabled={
                                 selectedAllServiceIds.length === 0 ||
@@ -1468,7 +1573,7 @@ const BackToAgendaContent = () => {
                               {isAddingSelectedServices
                                 ? "Adding..."
                                 : "Add Selected Services"}
-                            </button>
+                            </button> */}
                           </div>
                         </>
                       ) : (
@@ -1672,277 +1777,291 @@ const BackToAgendaContent = () => {
           </div>
 
           {/* Collect Payment Section */}
-          <div className="collect-payment-wrapper">
-            <div className="cp-header">
-              <div className="cp-header-left">
-                <div className="cp-icon-circle">
-                  <img src="images/collect-payment-icon.svg" alt="" />
-                </div>
-                <h2>Collect Payment</h2>
-              </div>
-              <div className="cp-remaining-badge">
-                Remaining: {formattedRemainingAmount}
-              </div>
-            </div>
-
-            <hr className="cp-divider" />
-
-            <div className="cp-body">
-              <div className="cp-total-row">
-                <span className="cp-total-label">Total Session Amount</span>
-                <span className="cp-total-val">{formattedTotalAmount}</span>
-              </div>
-
-              <div className="cp-grid">
-                <div className="cp-form-group">
-                  <label>Payment Mode</label>
-                  <div className="cp-select-wrapper">
-                    <select
-                      value={paymentMode}
-                      onChange={(e) => setPaymentMode(e.target.value)}
-                    >
-                      <option value="cash">Cash</option>
-                      <option value="credit_card">Credit Card</option>
-                      <option value="debit_card">Debit Card</option>
-                      <option value="bank_transfer">Bank Transfer</option>
-                      <option value="other">Other Payment Methods</option>
-                    </select>
+          {/* SHIVM NEW CHANGE START: Hide Collect Payment section when patientType is client */}
+          {!isClientPatient && (
+            <div className="collect-payment-wrapper">
+              <div className="cp-header">
+                <div className="cp-header-left">
+                  <div className="cp-icon-circle">
+                    <img src="images/collect-payment-icon.svg" alt="" />
                   </div>
+                  <h2>Collect Payment</h2>
+                </div>
+                <div className="cp-remaining-badge">
+                  Remaining: {formattedRemainingAmount}
+                </div>
+              </div>
+
+              <hr className="cp-divider" />
+
+              <div className="cp-body">
+                <div className="cp-total-row">
+                  <span className="cp-total-label">Total Session Amount</span>
+                  <span className="cp-total-val">{formattedTotalAmount}</span>
                 </div>
 
-                <div className="cp-form-group">
-                  <label>Payment Type</label>
-                  <div className="cp-select-wrapper">
-                    <select
-                      value={paymentType}
-                      onChange={(e) => handlePaymentTypeChange(e.target.value)}
-                    >
-                      <option value="full_payment">Full Payment</option>
-                      <option value="partial_payment">Partial Payment</option>
-                      <option value="pay_later">Pay Later</option>
-                    </select>
+                <div className="cp-grid">
+                  <div className="cp-form-group">
+                    <label>Payment Mode</label>
+                    <div className="cp-select-wrapper">
+                      <select
+                        value={paymentMode}
+                        onChange={(e) => setPaymentMode(e.target.value)}
+                      >
+                        <option value="cash">Cash</option>
+                        <option value="credit_card">Credit Card</option>
+                        <option value="debit_card">Debit Card</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="other">Other Payment Methods</option>
+                      </select>
+                    </div>
                   </div>
-                </div>
 
-                <div className="cp-form-group">
-                  <label>
-                    {paymentType === "partial_payment"
+                  <div className="cp-form-group">
+                    <label>Payment Type</label>
+                    <div className="cp-select-wrapper">
+                      <select
+                        value={paymentType}
+                        onChange={(e) => handlePaymentTypeChange(e.target.value)}
+                      >
+                        <option value="full_payment">Full Payment</option>
+                        <option value="partial_payment">Partial Payment</option>
+                        <option value="pay_later">Pay Later</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="cp-form-group">
+                    <label>
+                      {paymentType === "partial_payment"
                         ? "Partial Payment Amount (€) *"
                         : "Collected Amount"}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    inputMode="decimal"
-                    placeholder={
-                      paymentType === "partial_payment"
-                        ? "Enter partial amount"
-                        : "Enter amount"
-                    }
-                    value={amount}
-                    onKeyDown={(e) => {
-                      if (["e", "E", "+", "-"].includes(e.key)) {
-                        e.preventDefault();
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      inputMode="decimal"
+                      placeholder={
+                        paymentType === "partial_payment"
+                          ? "Enter partial amount"
+                          : "Enter amount"
                       }
-                    }}
-                    onChange={(e) => handleAmountChange(e.target.value)}
-                    disabled={paymentType === "pay_later"}
-                    style={
-                      paymentType === "partial_payment"
-                        ? {
-                          borderColor: showAmountError
-                            ? "#dc3545"
-                            : "#ffc107",
-                          backgroundColor: "#fffdf5",
+                      value={amount}
+                      onKeyDown={(e) => {
+                        if (["e", "E", "+", "-"].includes(e.key)) {
+                          e.preventDefault();
                         }
-                        : {}
-                    }
-                  />
-                  {paymentType === "partial_payment" && showAmountError && (
-                    <small
-                      style={{
-                        color: "#d97706",
-                        display: "block",
-                        marginTop: "4px",
-                        fontSize: "12px",
-                        fontWeight: 500,
                       }}
-                    >
-                      * Enter partial payment amount to collect now
-                    </small>
-                  )}
-                </div>
-
-                <div className="cp-form-group">
-                  <label>Session</label>
-                  <div className="cp-select-wrapper">
-                    {/* SHIVM NEW CHANGE START: Clickable Session dropdown listing valid patient sessions */}
-                    <select
-                      value={activePaymentSessionId}
-                      onChange={(e) =>
-                        setSelectedPaymentSessionId(e.target.value)
+                      onChange={(e) => handleAmountChange(e.target.value)}
+                      disabled={paymentType === "pay_later"}
+                      style={
+                        paymentType === "partial_payment"
+                          ? {
+                            borderColor: showAmountError
+                              ? "#dc3545"
+                              : "#ffc107",
+                            backgroundColor: "#fffdf5",
+                          }
+                          : {}
                       }
-                      disabled={validPatientSessions.length === 0}
-                    >
-                      {validPatientSessions.length > 0 ? (
-                        validPatientSessions.map((srvSession) => (
-                          <option key={srvSession.id} value={srvSession.id}>
-                            {srvSession.label}
+                    />
+                    {paymentType === "partial_payment" && showAmountError && (
+                      <small
+                        style={{
+                          color: "#d97706",
+                          display: "block",
+                          marginTop: "4px",
+                          fontSize: "12px",
+                          fontWeight: 500,
+                        }}
+                      >
+                        * Enter partial payment amount to collect now
+                      </small>
+                    )}
+                  </div>
+
+                  <div className="cp-form-group">
+                    <label>Session</label>
+                    <div className="cp-select-wrapper">
+                      {/* SHIVM NEW CHANGE START: Clickable Session dropdown listing valid patient sessions */}
+                      <select
+                        value={activePaymentSessionId}
+                        onChange={(e) =>
+                          setSelectedPaymentSessionId(e.target.value)
+                        }
+                        disabled={validPatientSessions.length === 0}
+                      >
+                        {validPatientSessions.length > 0 ? (
+                          validPatientSessions.map((srvSession) => (
+                            <option key={srvSession.id} value={srvSession.id}>
+                              {srvSession.label}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="">
+                            {sessionData?.service_name || "Choose Session"}
                           </option>
-                        ))
-                      ) : (
-                        <option value="">
-                          {sessionData?.service_name || "Choose Session"}
-                        </option>
-                      )}
-                    </select>
-                    {/* SHIVM NEW CHANGE END */}
+                        )}
+                      </select>
+                      {/* SHIVM NEW CHANGE END */}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {paymentType === "full_payment" && isFirstTimePayment && (
-                <div className="cp-checkbox-row">
-                  <input
-                    type="checkbox"
-                    id="bonus-discount"
-                    checked={isBonusApplied}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setIsBonusApplied(checked);
-                      setAmount(
-                        getFullPaymentAmount(
-                          totalSessionAmountNum,
-                          remainingAmountNum,
-                          isFirstTimePayment,
-                          checked
-                        )
-                      );
+                {paymentType === "full_payment" && isFirstTimePayment && (
+                  <div className="cp-checkbox-row">
+                    <input
+                      type="checkbox"
+                      id="bonus-discount"
+                      checked={isBonusApplied}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setIsBonusApplied(checked);
+                        setAmount(
+                          getFullPaymentAmount(
+                            totalSessionAmountNum,
+                            remainingAmountNum,
+                            isFirstTimePayment,
+                            checked
+                          )
+                        );
+                      }}
+                    />
+                    <label htmlFor="bonus-discount">
+                      Add Bonus up to 10% OFF.
+                    </label>
+                  </div>
+                )}
+
+                <div className="cp-actions-row">
+                  {/* SHIVM NEW CHANGE START: Disable Collect Payment button until session is completed */}
+                  <button
+                    type="button"
+                    className="cp-btn-primary"
+                    onClick={handleCollectPayment}
+                    disabled={!isCompleted || isCollectingPayment}
+                    style={{
+                      opacity: !isCompleted || isCollectingPayment ? 0.6 : 1,
+                      cursor:
+                        !isCompleted || isCollectingPayment
+                          ? "not-allowed"
+                          : "pointer",
+                      border: "none",
                     }}
-                  />
-                  <label htmlFor="bonus-discount">
-                    Add Bonus up to 10% OFF.
-                  </label>
-                </div>
-              )}
-
-              <div className="cp-actions-row">
-                <button
-                  type="button"
-                  className="cp-btn-primary"
-                  onClick={handleCollectPayment}
-                  disabled={isCollectingPayment}
-                  style={{
-                    opacity: isCollectingPayment ? 0.7 : 1,
-                    cursor: isCollectingPayment ? "not-allowed" : "pointer",
-                    border: "none",
-                  }}
-                >
-                  {isCollectingPayment ? "Processing..." : "Collect Payment"}
-                </button>
-                <button
-                  type="button"
-                  className="cp-btn-primary"
-                  onClick={handleRequestInvoice}
-                  disabled={isRequestingInvoice}
-                  style={{
-                    opacity: isRequestingInvoice ? 0.7 : 1,
-                    cursor: isRequestingInvoice ? "not-allowed" : "pointer",
-                    border: "none",
-                  }}
-                >
-                  {isRequestingInvoice ? "Requesting..." : "Request Invoice"}
-                </button>
-              </div>
-
-              {/* SHIVM NEW CHANGE START: Conditional Payment Status Cards matching UI */}
-              {clinicPaymentList.length > 0 && (
-                <div className="cp-info-cards-stack">
-                  {clinicPaymentList.map((item: any, idx: number) => {
-                    const pType = item.payment_type || "partial_payment";
-                    const pAmount = parseFloat(item.amount || "0");
-                    const formattedItemAmount = `€${pAmount.toFixed(2)}`;
-
-                    if (pType === "full_payment") {
-                      return (
-                        <div
-                          key={item.id || idx}
-                          className="cp-status-card cp-card-green"
-                          style={{
-                            border:
-                              paymentType === "full_payment"
-                                ? "2px solid #28a745"
-                                : undefined,
-                          }}
-                        >
-                          <div className="cp-status-card-header">
-                            <h4>Full Payment</h4>
-                            <span className="cp-dot"></span>
-                          </div>
-                          <p>Patient pays the complete session amount now.</p>
-                          <div className="cp-card-amount">
-                            {formattedItemAmount} Paid
-                          </div>
-                        </div>
-                      );
-                    } else if (pType === "partial_payment") {
-                      return (
-                        <div
-                          key={item.id || idx}
-                          className="cp-status-card cp-card-yellow"
-                          style={{
-                            border:
-                              paymentType === "partial_payment"
-                                ? "2px solid #ffc107"
-                                : undefined,
-                          }}
-                        >
-                          <div className="cp-status-card-header">
-                            <h4>Partial Payment</h4>
-                            <span className="cp-dot"></span>
-                          </div>
-                          <p>
-                            Collect a partial amount and carry forward remaining
-                            balance.
-                          </p>
-                          <div className="cp-card-amount">
-                            {formattedItemAmount} Paid
-                          </div>
-                        </div>
-                      );
-                    } else {
-                      return (
-                        <div
-                          key={item.id || idx}
-                          className="cp-status-card cp-card-red"
-                          style={{
-                            border:
-                              paymentType === "pay_later"
-                                ? "2px solid #dc3545"
-                                : undefined,
-                          }}
-                        >
-                          <div className="cp-status-card-header">
-                            <h4>Pay Later</h4>
-                            <span className="cp-dot"></span>
-                          </div>
-                          <p>
-                            Entire payment will be collected in the next
-                            session.
-                          </p>
-                          <div className="cp-card-amount">
-                            {formattedTotalAmount} Pending
-                          </div>
-                        </div>
-                      );
+                    title={
+                      !isCompleted
+                        ? "Payment can only be collected after the session is completed."
+                        : undefined
                     }
-                  })}
+                  >
+                    {isCollectingPayment ? "Processing..." : "Collect Payment"}
+                  </button>
+                  {/* SHIVM NEW CHANGE END */}
+                  <button
+                    type="button"
+                    className="cp-btn-primary"
+                    onClick={handleRequestInvoice}
+                    disabled={isRequestingInvoice}
+                    style={{
+                      opacity: isRequestingInvoice ? 0.7 : 1,
+                      cursor: isRequestingInvoice ? "not-allowed" : "pointer",
+                      border: "none",
+                    }}
+                  >
+                    {isRequestingInvoice ? "Requesting..." : "Request Invoice"}
+                  </button>
                 </div>
-              )}
-              {/* SHIVM NEW CHANGE END */}
+
+                {/* SHIVM NEW CHANGE START: Conditional Payment Status Cards matching UI */}
+                {clinicPaymentList.length > 0 && (
+                  <div className="cp-info-cards-stack">
+                    {clinicPaymentList.map((item: any, idx: number) => {
+                      const pType = item.payment_type || "partial_payment";
+                      const pAmount = parseFloat(item.amount || "0");
+                      const formattedItemAmount = `€${pAmount.toFixed(2)}`;
+
+                      if (pType === "full_payment") {
+                        return (
+                          <div
+                            key={item.id || idx}
+                            className="cp-status-card cp-card-green"
+                            style={{
+                              border:
+                                paymentType === "full_payment"
+                                  ? "2px solid #28a745"
+                                  : undefined,
+                            }}
+                          >
+                            <div className="cp-status-card-header">
+                              <h4>Full Payment</h4>
+                              <span className="cp-dot"></span>
+                            </div>
+                            <p>Patient pays the complete session amount now.</p>
+                            <div className="cp-card-amount">
+                              {formattedItemAmount} Paid
+                            </div>
+                          </div>
+                        );
+                      } else if (pType === "partial_payment") {
+                        return (
+                          <div
+                            key={item.id || idx}
+                            className="cp-status-card cp-card-yellow"
+                            style={{
+                              border:
+                                paymentType === "partial_payment"
+                                  ? "2px solid #ffc107"
+                                  : undefined,
+                            }}
+                          >
+                            <div className="cp-status-card-header">
+                              <h4>Partial Payment</h4>
+                              <span className="cp-dot"></span>
+                            </div>
+                            <p>
+                              Collect a partial amount and carry forward remaining
+                              balance.
+                            </p>
+                            <div className="cp-card-amount">
+                              {formattedItemAmount} Paid
+                            </div>
+                          </div>
+                        );
+                      } else {
+                        return (
+                          <div
+                            key={item.id || idx}
+                            className="cp-status-card cp-card-red"
+                            style={{
+                              border:
+                                paymentType === "pay_later"
+                                  ? "2px solid #dc3545"
+                                  : undefined,
+                            }}
+                          >
+                            <div className="cp-status-card-header">
+                              <h4>Pay Later</h4>
+                              <span className="cp-dot"></span>
+                            </div>
+                            <p>
+                              Entire payment will be collected in the next
+                              session.
+                            </p>
+                            <div className="cp-card-amount">
+                              {formattedTotalAmount} Pending
+                            </div>
+                          </div>
+                        );
+                      }
+                    })}
+                  </div>
+                )}
+                {/* SHIVM NEW CHANGE END */}
+              </div>
             </div>
-          </div>
+          )}
+          {/* SHIVM NEW CHANGE END */}
         </div>
       </main>
 

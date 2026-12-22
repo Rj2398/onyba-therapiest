@@ -50,7 +50,7 @@ interface PatientDetails {
   insurance_company?: string | null;
   is_aisummary?: boolean | string | null;
   ai_summary?: unknown;
-  
+
 }
 
 interface SessionItem {
@@ -68,10 +68,10 @@ interface SessionItem {
   invoice_number: string | null;
   payment_type: string | null;
   status?: string;
- payment_status?: string;
- session_status?: string | null | undefined;
+  payment_status?: string;
+  session_status?: string | null | undefined;
 
- 
+
 }
 
 const DEFAULT_PROFILE_IMAGE = "/images/Minimalist Gray User Avatar Icon.png";
@@ -229,7 +229,7 @@ const PatientProfile = () => {
 
   // Helper to determine session status dynamically
   const getSessionStatus = (session: SessionItem) => {
-    if (session.status) return session?.session_status ;
+    if (session.status) return session?.session_status;
 
     try {
       const datePart = session.session_date?.split("T")[0];
@@ -343,16 +343,16 @@ const PatientProfile = () => {
               </svg>
               Back to patients
             </a>
-           {(patientInfo?.is_aisummary === true ||
-             patientInfo?.is_aisummary === "true") && (
-            <button
-              type="button"
-              className="dbt-pcard-action-top"
-              data-bs-toggle="modal"
-              data-bs-target="#aiSummaryModal1"
-            >
-              View AI Chat Summary
-            </button>)}
+            {(patientInfo?.is_aisummary === true ||
+              patientInfo?.is_aisummary === "true") && (
+                <button
+                  type="button"
+                  className="dbt-pcard-action-top"
+                  data-bs-toggle="modal"
+                  data-bs-target="#aiSummaryModal1"
+                >
+                  View AI Chat Summary
+                </button>)}
           </div>
 
           {isLoading ? (
@@ -434,16 +434,16 @@ const PatientProfile = () => {
                 </div> */}
 
                 <div className="dbt-pcard-info-row">
-                    Patient Type:{" "}
-                    <span>
-                      {patientInfo.patient_type === "in_clinic"
-                        ? "Clinic"
-                        : patientInfo.patient_type
-                          ? patientInfo.patient_type.charAt(0).toUpperCase() +
-                            patientInfo.patient_type.slice(1)
-                          : "—"}
-                    </span>
-                  </div>
+                  Patient Type:{" "}
+                  <span>
+                    {patientInfo.patient_type === "in_clinic"
+                      ? "Clinic"
+                      : patientInfo.patient_type
+                        ? patientInfo.patient_type.charAt(0).toUpperCase() +
+                        patientInfo.patient_type.slice(1)
+                        : "—"}
+                  </span>
+                </div>
                 <div className="dbt-pcard-info-row">
                   Phone No.-: {patientInfo.phone || "—"}
                 </div>
@@ -461,7 +461,7 @@ const PatientProfile = () => {
                     : "—"}
                   </span>
                 </div>
-               {patientInfo.patient_type !== "in_clinic" && patientInfo.patient_type !== "online" && <div className="dbt-pcard-info-row">
+                {patientInfo.patient_type !== "in_clinic" && patientInfo.patient_type !== "online" && <div className="dbt-pcard-info-row">
                   Company -: <span>{patientInfo.company || patientInfo.insurance_company || "—"}</span>
                 </div>}
                 {patientInfo.therapy_type === "Couple" && (
@@ -847,7 +847,7 @@ const PatientProfile = () => {
                       <td
                         colSpan={7}
                         className="dbt4-center-text"
-                        // style={{ textAlign: "center", padding: "20px" }}
+                      // style={{ textAlign: "center", padding: "20px" }}
                       >
                         No Records Found
                       </td>
@@ -889,18 +889,18 @@ const PatientProfile = () => {
                           </td>
                           <td>
                             <span
-                        
+
                               className={`status ${String(session?.payment_status)
                                 .toLowerCase()
                                 .replace(/\s+/g, "-")}`}
-                            
+
                             >
-                              
-                          {`€${Number(session?.paid_amount || 0).toLocaleString("en-US", {
-                            minimumFractionDigits: 0,
-                            maximumFractionDigits: 2,
-                          })}`}
-                            
+
+                              {`€${Number(session?.paid_amount || 0).toLocaleString("en-US", {
+                                minimumFractionDigits: 0,
+                                maximumFractionDigits: 2,
+                              })}`}
+
 
                             </span>
                           </td>
@@ -914,7 +914,7 @@ const PatientProfile = () => {
                           </td>
                           <td>
                             <span
-                              className={`dbt-badge-status status-${session?.session_status??""
+                              className={`dbt-badge-status status-${session?.session_status ?? ""
                                 .toLowerCase()
                                 .replace(" ", "-")}`}
                             >
@@ -922,7 +922,7 @@ const PatientProfile = () => {
                             </span>
                           </td>
 
-                           <td>
+                          <td>
                             <span
                               className=""
                             >
@@ -943,7 +943,7 @@ const PatientProfile = () => {
                           <td className="dbt4-pad-right">
                             <Link
                               href={
-                                session?.patient_type == 'client'
+                                session?.patient_type == 'client' || "clinic_patient"
                                   ? `/back-to-agenda?therapy_session_id=${session?.id}&hide=true`
                                   : `/final-back-to-agenda?id=${session?.id}&hide=true`
                               }
