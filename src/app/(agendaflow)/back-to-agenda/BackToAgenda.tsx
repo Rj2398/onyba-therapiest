@@ -5,6 +5,7 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
+  useRef,
   Suspense,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +16,25 @@ import AgendaCalendarPopup from "@/src/component/AgendaCalendarPopup";
 import ClinicPatientEndSession from "@/src/component/meetingmodal/ClinicPatientEndSession";
 import { Base_image_url } from "@/src/config";
 import { requestApi } from "@/src/utils/api";
+
+// SHIVM NEW CHANGE START: All Services types matching FinalAgenda
+interface AllServiceOption {
+  id: string | number;
+  name: string;
+  service_price?: string | number | null;
+}
+
+interface AllServiceApiItem {
+  id?: string | number | null;
+  service_id?: string | number | null;
+  service_name?: string;
+  name?: string;
+  title?: string;
+  service_price?: string | number | null;
+  price?: string | number | null;
+  amount?: string | number | null;
+}
+// SHIVM NEW CHANGE END
 
 const formatDate = (dateStr?: string) => {
   if (!dateStr) return "";
@@ -83,14 +103,15 @@ const getSessionDateTime = (
 };
 
 const formatCurrencyValue = (val: any) => {
-  if (val === undefined || val === null || val === "") return "$0.00";
+  if (val === undefined || val === null || val === "") return "€0.00";
   const str = String(val).trim();
-  if (str.startsWith("$")) return str;
+  if (str.startsWith("€")) return str;
+  if (str.startsWith("$")) return `€${str.slice(1).trim()}`;
   const num = Number(str);
   if (!isNaN(num)) {
-    return `$${num.toFixed(2)}`;
+    return `€${num.toFixed(2)}`;
   }
-  return `$${str}`;
+  return `€${str}`;
 };
 
 const formatStatus = (status?: string) => {
@@ -145,10 +166,18 @@ const BackToAgendaContent = () => {
   const [serviceList, setServiceList] = useState<{ id: any; name: string }[]>(
     []
   );
-  const [selectedServiceId, setSelectedServiceId] = useState<string | number>(
-    ""
-  );
-  const [isServiceDropdownOpen, setIsServiceDropdownOpen] = useState(false);
+  // SHIVM NEW CHANGE START: All Services dropdown states (Service Name is default-selected & read-only)
+  const [allServices, setAllServices] = useState<AllServiceOption[]>([]);
+  const [isLoadingAllServices, setIsLoadingAllServices] = useState(true);
+  const [selectedAllServiceIds, setSelectedAllServiceIds] = useState<
+    Array<string | number>
+  >([]);
+  const [isAllServicesDropdownOpen, setIsAllServicesDropdownOpen] =
+    useState(false);
+  const [isAddingSelectedServices, setIsAddingSelectedServices] =
+    useState(false);
+  const serviceSectionRef = useRef<HTMLDivElement | null>(null);
+  // SHIVM NEW CHANGE END
   const [prevSessionSearch, setPrevSessionSearch] = useState<string>("");
 
   const session_id =
@@ -167,6 +196,10 @@ const BackToAgendaContent = () => {
   const [isConsentChecked, setIsConsentChecked] = useState<boolean>(false);
   const [isRequestingInvoice, setIsRequestingInvoice] =
     useState<boolean>(false);
+  // SHIVM NEW CHANGE START: Selected session ID for Collect Payment Session dropdown
+  const [selectedPaymentSessionId, setSelectedPaymentSessionId] =
+    useState<string>("");
+  // SHIVM NEW CHANGE END
 
   const isStartedCall = Boolean(sessionData?.is_started_call);
   const canReschedule = Boolean(sessionData?.can_reschedule);
@@ -254,36 +287,67 @@ const BackToAgendaContent = () => {
     ? `/back-to-calendar?therapy_session_id=${session_id}`
     : "/back-to-calendar";
 
-  // Added service identifiers set
-  const addedServiceIdentifiers = useMemo(() => {
-    const set = new Set<string>();
-    if (Array.isArray(sessionData?.additional_services)) {
-      sessionData.additional_services.forEach((item: any) => {
-        if (item.id !== undefined && item.id !== null)
-          set.add(String(item.id).toLowerCase());
-        if (item.service_id !== undefined && item.service_id !== null)
-          set.add(String(item.service_id).toLowerCase());
-        if (item.service_name)
-          set.add(String(item.service_name).toLowerCase().trim());
-        if (item.name) set.add(String(item.name).toLowerCase().trim());
-      });
-    }
-    return set;
-  }, [sessionData?.additional_services]);
+  // SHIVM NEW CHANGE START: Read additional_services from payment_details or sessionData like FinalAgenda
+  const rawPaymentDetails = Array.isArray(sessionData?.payment_details)
+    ? sessionData.payment_details[0]
+    : sessionData?.payment_details;
 
-  // Available dropdown services
-  const availableDropdownServices = useMemo(() => {
-    return serviceList.filter((item) => {
+  const additionalServicesList =
+    Array.isArray(rawPaymentDetails?.additional_services) &&
+    rawPaymentDetails.additional_services.length > 0
+      ? rawPaymentDetails.additional_services
+      : Array.isArray(sessionData?.additional_services)
+        ? sessionData.additional_services
+        : [];
+
+  const addedServiceIdentifiers = new Set<string>();
+  additionalServicesList.forEach((item: Record<string, unknown>) => {
+    if (item.id !== undefined && item.id !== null)
+      addedServiceIdentifiers.add(String(item.id).toLowerCase());
+    if (item.service_id !== undefined && item.service_id !== null)
+      addedServiceIdentifiers.add(String(item.service_id).toLowerCase());
+    if (item.service_name)
+      addedServiceIdentifiers.add(
+        String(item.service_name).toLowerCase().trim()
+      );
+    if (item.name)
+      addedServiceIdentifiers.add(String(item.name).toLowerCase().trim());
+  });
+  // SHIVM NEW CHANGE END
+
+  // SHIVM NEW CHANGE START: Default profile/session service name (non-editable) & Available All Services filtering
+  const defaultSelectedServiceName = (() => {
+    const matchedById =
+      sessionData?.service_id !== undefined && sessionData?.service_id !== null
+        ? serviceList.find(
+          (s) => String(s.id) === String(sessionData.service_id)
+        )
+        : undefined;
+    if (matchedById?.name) return matchedById.name;
+
+    if (sessionData?.service_name) {
+      const matchedByName = serviceList.find(
+        (s) =>
+          s.name.toLowerCase().trim() ===
+          String(sessionData.service_name).toLowerCase().trim()
+      );
+      return matchedByName?.name || String(sessionData.service_name);
+    }
+
+    return serviceList[0]?.name || "No service selected";
+  })();
+
+  const availableAllServices = useMemo(() => {
+    return allServices.filter((item) => {
       const itemId = String(item.id).toLowerCase();
-      const itemName = String(item.name || "")
-        .toLowerCase()
-        .trim();
+      const itemName = item.name.toLowerCase().trim();
       return (
         !addedServiceIdentifiers.has(itemId) &&
         !addedServiceIdentifiers.has(itemName)
       );
     });
-  }, [serviceList, addedServiceIdentifiers]);
+  }, [allServices, addedServiceIdentifiers]);
+  // SHIVM NEW CHANGE END
 
   // Fetch session details callback
   const fetchSessionDetails = useCallback(async () => {
@@ -334,15 +398,133 @@ const BackToAgendaContent = () => {
     fetchServices();
   }, []);
 
+  // SHIVM NEW CHANGE START: Fetch All Services for multi-select dropdown
+  useEffect(() => {
+    const fetchAllServices = async () => {
+      try {
+        const res = await requestApi({
+          endpoint: "get-services",
+          method: "POST",
+        });
+
+        const list: AllServiceApiItem[] =
+          res?.data?.services ||
+          res?.data?.all_services ||
+          res?.data?.data?.services ||
+          (Array.isArray(res?.data?.data)
+            ? res.data.data
+            : Array.isArray(res?.data)
+              ? res.data
+              : []);
+
+        if (Array.isArray(list)) {
+          setAllServices(
+            list.flatMap((item) => {
+              const id = item.id ?? item.service_id;
+              if (id === undefined || id === null) return [];
+
+              return [
+                {
+                  id,
+                  name:
+                    item.service_name ||
+                    item.name ||
+                    item.title ||
+                    `Service #${id}`,
+                  service_price:
+                    item.service_price ?? item.price ?? item.amount,
+                },
+              ];
+            })
+          );
+        }
+      } catch (err) {
+        console.error("Error fetching all services in BackToAgenda:", err);
+        toast.error("Failed to load all services.");
+      } finally {
+        setIsLoadingAllServices(false);
+      }
+    };
+
+    fetchAllServices();
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        serviceSectionRef.current &&
+        !serviceSectionRef.current.contains(event.target as Node)
+      ) {
+        setIsAllServicesDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+  // SHIVM NEW CHANGE END
+
   useEffect(() => {
     fetchSessionDetails();
   }, [fetchSessionDetails]);
 
-  // Handle service selection and API call to add service
-  const handleSelectService = async (service: any) => {
-    setSelectedServiceId(service.id);
-    setIsServiceDropdownOpen(false);
+  // SHIVM NEW CHANGE START: Shared helper matching FinalAgenda to add additional services
+  const addSessionAdditionalServices = async (
+    targetSessionId: string | number,
+    serviceIds: Array<string | number>
+  ) => {
+    const failedServiceIds: Array<string | number> = [];
+    let addedCount = 0;
+    let firstErrorMessage = "";
 
+    for (const serviceId of serviceIds) {
+      try {
+        const response = await requestApi({
+          endpoint: "add-session-additional-services",
+          method: "POST",
+          data: {
+            therapy_session_id: String(targetSessionId),
+            service_id: String(serviceId),
+            id: String(serviceId),
+          },
+        });
+
+        if (
+          response &&
+          (response.success === true ||
+            response.code === 200 ||
+            response.status === true)
+        ) {
+          addedCount += 1;
+        } else {
+          failedServiceIds.push(serviceId);
+          if (!firstErrorMessage && response?.message) {
+            firstErrorMessage = String(response.message);
+          }
+          console.error(
+            "Error adding selected service:",
+            response?.message || serviceId
+          );
+        }
+      } catch (err: unknown) {
+        failedServiceIds.push(serviceId);
+        if (!firstErrorMessage && err && typeof err === "object") {
+          const e = err as {
+            response?: { data?: { message?: string } };
+            message?: string;
+          };
+          firstErrorMessage =
+            e?.response?.data?.message || e?.message || "";
+        }
+        console.error("Error adding selected service:", err);
+      }
+    }
+
+    return { failedServiceIds, addedCount, firstErrorMessage };
+  };
+
+  const handleAddSelectedServices = async (
+    serviceIds: Array<string | number> = selectedAllServiceIds
+  ) => {
     const effectiveSessionId =
       session_id || sessionData?.id || sessionData?.therapy_session_id;
 
@@ -351,51 +533,76 @@ const BackToAgendaContent = () => {
       return;
     }
 
-    try {
-      toast.loading("Adding service...", { id: "add-service" });
+    if (serviceIds.length === 0 || isAddingSelectedServices) return;
 
-      const response = await requestApi({
-        endpoint: "add-session-additional-services",
-        method: "POST",
-        data: {
-          therapy_session_id: String(effectiveSessionId),
-          service_id: String(service.id),
-        },
-      });
+    setIsAddingSelectedServices(true);
+    toast.loading("Adding service...", { id: "add-services" });
 
-      toast.dismiss("add-service");
-      if (response && response.success === true) {
-        toast.success(response.message || "Service added successfully.");
-        await fetchSessionDetails();
-      } else {
-        toast.error(response?.message || "Failed to add service.");
-      }
-    } catch (err: any) {
-      toast.dismiss("add-service");
-      console.error("Error adding session additional service:", err);
+    const { failedServiceIds, addedCount, firstErrorMessage } =
+      await addSessionAdditionalServices(effectiveSessionId, serviceIds);
+
+    await fetchSessionDetails();
+    setSelectedAllServiceIds((selected) =>
+      selected.filter((id) =>
+        failedServiceIds.some((failedId) => String(failedId) === String(id))
+      )
+    );
+    toast.dismiss("add-services");
+
+    if (addedCount > 0) {
+      toast.success(
+        `${addedCount} service${addedCount === 1 ? "" : "s"} added successfully.`
+      );
+      setIsAllServicesDropdownOpen(false);
+    }
+    if (failedServiceIds.length > 0) {
       toast.error(
-        err?.response?.data?.message || err?.message || "Error adding service"
+        firstErrorMessage ||
+          "Some services could not be added. Please try again."
       );
     }
+
+    setIsAddingSelectedServices(false);
   };
+  // SHIVM NEW CHANGE END
 
   // Calculate totals
   const baseSessionPriceNum =
     parseFloat(sessionData?.session_price || "0") || 0;
-  const additionalServicesList = Array.isArray(sessionData?.additional_services)
-    ? sessionData.additional_services
-    : [];
 
-  const additionalServicesTotal = additionalServicesList.reduce(
+  // SHIVM NEW CHANGE START: Include checked All Services selections in displayedAdditionalServices like FinalAgenda
+  const selectedServicesForDisplay = allServices.filter((service) =>
+    selectedAllServiceIds.some(
+      (selectedId) => String(selectedId) === String(service.id)
+    )
+  );
+
+  const displayedAdditionalServices = [
+    ...additionalServicesList,
+    ...selectedServicesForDisplay.filter(
+      (selectedService) =>
+        !additionalServicesList.some(
+          (service: any) =>
+            String(service.service_id ?? service.id) ===
+            String(selectedService.id) ||
+            String(service.service_name || service.name || "")
+              .toLowerCase()
+              .trim() === selectedService.name.toLowerCase().trim()
+        )
+    ),
+  ];
+
+  const additionalServicesTotal = displayedAdditionalServices.reduce(
     (acc: number, srv: any) => {
       const p = parseFloat(srv.service_price || srv.price || "0") || 0;
       return acc + p;
     },
     0
   );
+  // SHIVM NEW CHANGE END
 
   const totalSessionAmountNum = baseSessionPriceNum + additionalServicesTotal;
-  const formattedTotalAmount = `$${totalSessionAmountNum.toFixed(2)}`;
+  const formattedTotalAmount = `€${totalSessionAmountNum.toFixed(2)}`;
 
   // Process clinic_payment_details
   const clinicPaymentList = Array.isArray(sessionData?.clinic_payment_details)
@@ -411,7 +618,82 @@ const BackToAgendaContent = () => {
     0,
     totalSessionAmountNum - totalPaidSoFar
   );
-  const formattedRemainingAmount = `$${remainingAmountNum.toFixed(2)}`;
+  const formattedRemainingAmount = `€${remainingAmountNum.toFixed(2)}`;
+
+  // SHIVM NEW CHANGE START: Payment method display & valid patient sessions
+  const rawRecordedPaymentMethod =
+    rawPaymentDetails?.payment_method ||
+    sessionData?.payment_method ||
+    clinicPaymentList[clinicPaymentList.length - 1]?.payment_mode;
+
+  const displayedPaymentMethod = rawRecordedPaymentMethod
+    ? formatStatus(String(rawRecordedPaymentMethod))
+    : rawPaymentDetails?.session_payment_status
+      ? formatStatus(rawPaymentDetails.session_payment_status)
+      : "Pending";
+
+  const currentSessionIdStr = String(
+    session_id || sessionData?.id || sessionData?.therapy_session_id || ""
+  );
+
+  const validPatientSessions = (() => {
+    const list: Array<{ id: string; label: string }> = [];
+    const seen = new Set<string>();
+
+    const addOption = (idVal: unknown, label: string) => {
+      if (idVal === undefined || idVal === null || String(idVal).trim() === "")
+        return;
+      const idStr = String(idVal);
+      if (seen.has(idStr)) return;
+      seen.add(idStr);
+      list.push({ id: idStr, label });
+    };
+
+    if (currentSessionIdStr) {
+      const currentDateLabel = sessionData?.session_date
+        ? ` (${formatDate(sessionData.session_date)})`
+        : "";
+      addOption(
+        currentSessionIdStr,
+        `${sessionData?.service_name || "Current Session"}${currentDateLabel}`
+      );
+    }
+
+    const extraSources = [
+      ...(Array.isArray(sessionData?.valid_sessions)
+        ? sessionData.valid_sessions
+        : []),
+      ...(Array.isArray(sessionData?.patient_sessions)
+        ? sessionData.patient_sessions
+        : []),
+      ...(Array.isArray(sessionData?.sessions) ? sessionData.sessions : []),
+      ...(Array.isArray(sessionData?.previous_sessions)
+        ? sessionData.previous_sessions
+        : []),
+    ];
+
+    extraSources.forEach((s: Record<string, unknown>, idx: number) => {
+      const status = String(s?.session_status || s?.status || "")
+        .toLowerCase()
+        .trim();
+      if (status === "cancelled" || status === "canceled") return;
+      const sid = s?.therapy_session_id ?? s?.session_id ?? s?.id;
+      const name = String(
+        s?.service_name || s?.name || s?.title || `Session ${idx + 1}`
+      );
+      const dateStr = s?.session_date || s?.date;
+      addOption(
+        sid,
+        `${name}${dateStr ? ` (${formatDate(String(dateStr))})` : ""}`
+      );
+    });
+
+    return list;
+  })();
+
+  const activePaymentSessionId =
+    selectedPaymentSessionId || currentSessionIdStr;
+  // SHIVM NEW CHANGE END
 
   // Automatically sync amount based on payment type, bonus, and remaining amount
   useEffect(() => {
@@ -491,10 +773,15 @@ const BackToAgendaContent = () => {
   };
 
   const handleAmountChange = (val: string) => {
+    // SHIVM NEW CHANGE START: Accept only valid numeric values
+    if (val !== "" && !/^\d*(\.\d*)?$/.test(val)) {
+      return;
+    }
     setAmount(val);
     if (val.trim() !== "") {
       setShowAmountError(false);
     }
+    // SHIVM NEW CHANGE END
   };
 
   // Submit collected payment
@@ -502,12 +789,27 @@ const BackToAgendaContent = () => {
     if (e) e.preventDefault();
 
     const effectiveSessionId =
-      session_id || sessionData?.id || sessionData?.therapy_session_id;
+      selectedPaymentSessionId ||
+      session_id ||
+      sessionData?.id ||
+      sessionData?.therapy_session_id;
 
     if (!effectiveSessionId) {
       toast.error("Session ID not found.");
       return;
     }
+
+    // SHIVM NEW CHANGE START: Validate required Collect Payment fields
+    if (!paymentMode) {
+      toast.error("Please select a payment mode.");
+      return;
+    }
+
+    if (!paymentType) {
+      toast.error("Please select a payment type.");
+      return;
+    }
+    // SHIVM NEW CHANGE END
 
     if (paymentType === "partial_payment") {
       const numAmount = parseFloat(amount);
@@ -522,7 +824,7 @@ const BackToAgendaContent = () => {
 
     if (
       paymentType === "full_payment" &&
-      (!amount || parseFloat(amount) <= 0)
+      (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0)
     ) {
       toast.error("Please enter a valid payment amount.");
       return;
@@ -530,6 +832,24 @@ const BackToAgendaContent = () => {
 
     setIsCollectingPayment(true);
     try {
+      // SHIVM NEW CHANGE START: Save any checked All Services selections before collecting payment
+      if (selectedAllServiceIds.length > 0) {
+        const { failedServiceIds, firstErrorMessage } =
+          await addSessionAdditionalServices(
+            effectiveSessionId,
+            selectedAllServiceIds
+          );
+        setSelectedAllServiceIds(failedServiceIds);
+        if (failedServiceIds.length > 0) {
+          toast.error(
+            firstErrorMessage ||
+              "Failed to save selected additional services. Please try again."
+          );
+          return;
+        }
+      }
+      // SHIVM NEW CHANGE END
+
       const response = await requestApi({
         endpoint: "collect-clinic-session-payment",
         method: "POST",
@@ -637,7 +957,7 @@ const BackToAgendaContent = () => {
                   d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"
                 />
               </svg>
-              Back to Agendas  
+              Back to Agenda
             </Link>
             <div className="patient-nav-container">
               {!shouldHideActionButtons && (
@@ -736,9 +1056,9 @@ const BackToAgendaContent = () => {
               <div className="dbt-pcard-meta-main">
                 <h2 className="dbt-pcard-name">
                   {sessionData?.name || "N/A"}{" "}
-                  <a href="#">
+                  <span>
                     <img src="images/right-icon.svg" alt="" />
-                  </a>
+                  </span>
                 </h2>
                 <p className="dbt-pcard-age-gender">
                   Age {sessionData?.age || "N/A"}{" "}
@@ -776,8 +1096,8 @@ const BackToAgendaContent = () => {
               <div className="dbt-pcard-info-row">
                 Services Added -:{" "}
                 <span>
-                  {additionalServicesList.length > 0
-                    ? additionalServicesList
+                  {displayedAdditionalServices.length > 0
+                    ? displayedAdditionalServices
                       .map((s: any) => s.service_name || s.name)
                       .join(", ")
                     : sessionData?.service_name || "None"}
@@ -789,12 +1109,39 @@ const BackToAgendaContent = () => {
             <div className="dbt-pcard-section dbt-pcard-session-last">
               <div className="dbt-pcard-info-row">
                 Session Mode -:{" "}
-                <a href="#" className="session-mode">
-                  <span></span>
+                {/* SHIVM NEW CHANGE START: Non-clickable Session Mode badge per FRS */}
+                <span
+                  className="session-mode"
+                  style={{
+                    padding: "8px 15px",
+                    background: "#93996d1a",
+                    borderRadius: "15px",
+                    color: "#52553e",
+                    display: "inline-flex",
+                    alignItems: "center",
+                  }}
+                >
+                  <span
+                    style={{
+                      height: "7px",
+                      width: "7px",
+                      display: "inline-flex",
+                      background:
+                        "linear-gradient(180deg, #93996d 0%, #52553e 100%)",
+                      borderRadius: "50%",
+                      marginRight: "7px",
+                    }}
+                  ></span>
                   {sessionData?.session_mode
-                    ? formatStatus(sessionData.session_mode)
-                    : "N/A"}
-                </a>
+                    ? String(sessionData.session_mode).toLowerCase() ===
+                      "in_person" ||
+                      String(sessionData.session_mode).toLowerCase() ===
+                      "in-person"
+                      ? "In-Person"
+                      : formatStatus(sessionData.session_mode)
+                    : "In-Person"}
+                </span>
+                {/* SHIVM NEW CHANGE END */}
               </div>
               <div className="dbt-pcard-info-row">
                 Date -:{" "}
@@ -807,9 +1154,10 @@ const BackToAgendaContent = () => {
               <div className="dbt-pcard-info-row">
                 Time -:{" "}
                 <span>
-                  {
-                    `${sessionData?.session_start_time} - ${sessionData?.session_end_time}`
-                  || "N/A"}
+                  {formatTimeRange(
+                    sessionData?.session_start_time,
+                    sessionData?.session_end_time
+                  ) || "N/A"}
                 </span>
               </div>
               <div className="dbt-consent-checkbox">
@@ -824,49 +1172,165 @@ const BackToAgendaContent = () => {
             </div>
           </div>
 
-          {/* Choose Applicable Service Card */}
+          {/* SHIVM NEW CHANGE START: Choose Applicable Service Card matching FinalAgenda UI + All Services dropdown */}
           <div
+            ref={serviceSectionRef}
             className="service-selection-card"
-            style={{ overflow: "visible" }}
+            style={{
+              overflow: "visible",
+              padding: "24px",
+              borderRadius: "25px",
+            }}
           >
-            <div className="service-card-header">
-              <div className="service-header-icon-wrapper">
-                <img src="images/payment-profile-icon.svg" alt="" />
-              </div>
-              <h3 className="service-header-title">
-                Choose a applicable service for Patient
-              </h3>
-            </div>
-
-            <hr className="service-card-divider" />
-
             <div
-              className="service-card-content"
-              style={{ overflow: "visible" }}
+              className="ony-summary-v2-service-section"
+              style={{ borderTop: "none", paddingTop: 0 }}
             >
-              <label className="service-input-label">Service Name*</label>
-
-              {/* Service Selection Dropdown */}
-              <div
-                className="position-relative mb-3"
-                style={{ maxWidth: "400px", zIndex: 100 }}
-              >
-                <div
-                  className="form-select d-flex align-items-center justify-content-between"
-                  style={{ cursor: "pointer", backgroundColor: "#fff" }}
-                  onClick={() =>
-                    setIsServiceDropdownOpen(!isServiceDropdownOpen)
-                  }
-                >
-                  <span>
-                    {availableDropdownServices.length === 0
-                      ? "All available services added"
-                      : "Select a service to add..."}
-                  </span>
+              <div className="ony-summary-v2-header-wrapper">
+                <div className="ony-summary-v2-icon-circle-maroon">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                    <path
+                      d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15l-5-5 1.41-1.41L11 14.17l7.59-7.59L20 8l-9 9z"
+                      fill="currentColor"
+                    />
+                  </svg>
                 </div>
+                <h3 className="ony-summary-v2-main-title">
+                  Choose a applicable service for Patient
+                </h3>
+              </div>
 
-                {isServiceDropdownOpen &&
-                  availableDropdownServices.length > 0 && (
+              <hr className="ony-summary-v2-divider" />
+
+              {/* Horizontal List of Added Services */}
+              <div
+                className="mb-3"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "8px",
+                  alignItems: "center",
+                }}
+              >
+                <span
+                  style={{ fontSize: "13px", fontWeight: 600, color: "#666" }}
+                >
+                  Added Services:
+                </span>
+                {
+                  displayedAdditionalServices.length > 0 ? (
+                    displayedAdditionalServices.map((srv: any, idx: number) => (
+                      <div
+                        key={srv.id || srv.service_id || idx}
+                        className="ony-summary-v2-selected-tag"
+                        style={{ margin: 0 }}
+                      >
+                        <span className="ony-summary-v2-tag-text">
+                          {srv.service_name || srv.name || srv.title}{" "}
+                          {(srv.service_price ?? srv.price) !== undefined &&
+                            (srv.service_price ?? srv.price) !== null &&
+                            (srv.service_price ?? srv.price) !== ""
+                            ? `(${formatCurrencyValue(
+                              srv.service_price ?? srv.price
+                            )})`
+                            : ""}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <span style={{ fontSize: "13px", color: "#888" }}>None</span>
+                  )
+                }
+              </div>
+
+              <div className="ony-summary-v2-input-block">
+                <label className="ony-summary-v2-field-label">
+                  Service Name*
+                </label>
+
+                <div
+                  className="ony-summary-v2-select-box-wrapper"
+                  style={{
+                    position: "relative",
+                    cursor: "not-allowed",
+                    backgroundColor: "#f5f5f5",
+                    opacity: 0.7,
+                  }}
+                  aria-disabled={true}
+                >
+                  <div className="ony-summary-v2-selected-tag">
+                    <span
+                      className="ony-summary-v2-tag-text"
+                      style={{ color: "#fff" }}
+                    >
+                      {defaultSelectedServiceName}
+                    </span>
+                  </div>
+
+                  <div
+                    className="ony-summary-v2-dropdown-arrow"
+                    style={{ opacity: 0.4 }}
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                      <path d="M7 10l5 5 5-5H7z" fill="currentColor" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className="ony-summary-v2-input-block"
+                style={{ marginTop: "16px" }}
+              >
+                <label className="ony-summary-v2-field-label">
+                  All Services*
+                </label>
+
+                <div
+                  className="ony-summary-v2-select-box-wrapper"
+                  style={{
+                    position: "relative",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => {
+                    setIsAllServicesDropdownOpen((prev) => !prev);
+                  }}
+                >
+                  <div className="ony-summary-v2-selected-tag">
+                    <span className="ony-summary-v2-tag-text">
+                      {selectedAllServiceIds.length > 0
+                        ? `${selectedAllServiceIds.length} selected`
+                        : "Select All Services"}
+                    </span>
+                    {selectedAllServiceIds.length > 0 && (
+                      <button
+                        type="button"
+                        className="ony-summary-v2-tag-close-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedAllServiceIds([]);
+                        }}
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
+                            fill="currentColor"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="ony-summary-v2-dropdown-arrow">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                      <path d="M7 10l5 5 5-5H7z" fill="currentColor" />
+                    </svg>
+                  </div>
+
+                  {isAllServicesDropdownOpen && (
                     <div
                       style={{
                         position: "absolute",
@@ -877,50 +1341,154 @@ const BackToAgendaContent = () => {
                         border: "1px solid #ddd",
                         borderRadius: "8px",
                         boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                        zIndex: 9999,
-                        maxHeight: "180px",
+                        zIndex: 200,
+                        maxHeight: "260px",
                         overflowY: "auto",
                         marginTop: "4px",
                       }}
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      {availableDropdownServices.map((item) => (
+                      {isLoadingAllServices ? (
                         <div
-                          key={item.id}
-                          className="px-3 py-2 border-bottom hover-bg-light"
-                          style={{ cursor: "pointer", fontSize: "14px" }}
-                          onClick={() => handleSelectService(item)}
+                          style={{
+                            padding: "10px 14px",
+                            fontSize: "13px",
+                            color: "#888",
+                          }}
                         >
-                          {item.name}
+                          Loading services...
                         </div>
-                      ))}
+                      ) : availableAllServices.length > 0 ? (
+                        <>
+                          {availableAllServices.map((item) => {
+                            const isSelected = selectedAllServiceIds.some(
+                              (id) => String(id) === String(item.id)
+                            );
+                            return (
+                              <label
+                                key={item.id}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "8px",
+                                  padding: "10px 14px",
+                                  cursor: isAddingSelectedServices
+                                    ? "not-allowed"
+                                    : "pointer",
+                                  fontSize: "14px",
+                                  borderBottom: "1px solid #eee",
+                                  backgroundColor: isSelected
+                                    ? "#f0f4f8"
+                                    : "#fff",
+                                  color: "#333",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  disabled={isAddingSelectedServices}
+                                  onChange={() => {
+                                    if (isSelected) {
+                                      setSelectedAllServiceIds((selected) =>
+                                        selected.filter(
+                                          (id) => String(id) !== String(item.id)
+                                        )
+                                      );
+                                    } else {
+                                      setSelectedAllServiceIds((selected) =>
+                                        selected.some(
+                                          (id) => String(id) === String(item.id)
+                                        )
+                                          ? selected
+                                          : [...selected, item.id]
+                                      );
+                                    }
+                                  }}
+                                  style={{ accentColor: "#704f5a" }}
+                                />
+                                <span>
+                                  {item.name}
+                                  {item.service_price !== undefined &&
+                                    item.service_price !== null &&
+                                    item.service_price !== "" &&
+                                    ` (${formatCurrencyValue(
+                                      item.service_price
+                                    )})`}
+                                </span>
+                              </label>
+                            );
+                          })}
+                          <div
+                            style={{
+                              padding: "12px",
+                              borderTop: "1px solid #eee",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: "10px",
+                              position: "sticky",
+                              bottom: 0,
+                              backgroundColor: "#fff",
+                            }}
+                          >
+                            <span style={{ fontSize: "12px", color: "#666" }}>
+                              {selectedAllServiceIds.length} services selected
+                            </span>
+
+                            <button
+                              type="button"
+                              disabled={
+                                selectedAllServiceIds.length === 0 ||
+                                isAddingSelectedServices
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAddSelectedServices();
+                              }}
+                              style={{
+                                background: "#6c2b3b",
+                                color: "#fff",
+                                border: "none",
+                                borderRadius: "6px",
+                                padding: "8px 14px",
+                                fontSize: "13px",
+                                fontWeight: 500,
+                                cursor:
+                                  selectedAllServiceIds.length === 0 ||
+                                    isAddingSelectedServices
+                                    ? "not-allowed"
+                                    : "pointer",
+                                opacity:
+                                  selectedAllServiceIds.length === 0 ||
+                                    isAddingSelectedServices
+                                    ? 0.6
+                                    : 1,
+                              }}
+                            >
+                              {isAddingSelectedServices
+                                ? "Adding..."
+                                : "Add Selected Services"}
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div
+                          style={{
+                            padding: "10px 14px",
+                            fontSize: "13px",
+                            color: "#888",
+                          }}
+                        >
+                          All available services added
+                        </div>
+                      )}
                     </div>
                   )}
-              </div>
-
-              {/* Added Service Tags */}
-              <div className="service-tags-wrapper">
-                {additionalServicesList.length > 0 ? (
-                  additionalServicesList.map((service: any, idx: number) => (
-                    <div
-                      className="service-selected-tag"
-                      key={service.id || service.service_id || idx}
-                    >
-                      <span className="service-tag-text">
-                        {service.service_name || service.name}
-                        {service.service_price
-                          ? ` ($${service.service_price})`
-                          : ""}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <span className="text-muted small">
-                    No additional services added yet.
-                  </span>
-                )}
+                </div>
               </div>
             </div>
           </div>
+          {/* SHIVM NEW CHANGE END */}
 
           {/* Previous Sessions & Financial Details Accordion Card */}
           <div className="financial-details-card">
@@ -1067,39 +1635,37 @@ const BackToAgendaContent = () => {
               <div className="financial-info-row">
                 <span className="financial-row-label">Payment Method</span>
                 <span className="financial-row-value">
-                  {sessionData?.payment_details?.session_payment_status
-                    ? formatStatus(
-                      sessionData.payment_details.session_payment_status
-                    )
-                    : "Pending"}
+                  {displayedPaymentMethod}
                 </span>
               </div>
 
               <div className="financial-info-row financial-row-align-top">
                 <span className="financial-row-label">Service Added</span>
                 <div className="financial-row-value-group">
-                  {additionalServicesList.length > 0 ? (
-                    additionalServicesList.map((srv: any, idx: number) => (
-                      <div key={srv.id || srv.service_id || idx}>
-                        <span className="financial-row-value">
-                          +$
-                          {parseFloat(
-                            srv.service_price || srv.price || "0"
-                          ).toFixed(2)}
-                        </span>
-                        <span
-                          className="financial-row-subtext"
-                          style={{ display: "block" }}
-                        >
-                          - {srv.service_name || srv.name}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <span className="financial-row-value">
-                      {sessionData?.service_name || "None"}
-                    </span>
-                  )}
+                  {
+                    displayedAdditionalServices.length > 0 ? (
+                      displayedAdditionalServices.map((srv: any, idx: number) => (
+                        <div key={srv.id || srv.service_id || idx}>
+                          <span className="financial-row-value">
+                            +€
+                            {parseFloat(
+                              srv.service_price || srv.price || "0"
+                            ).toFixed(2)}
+                          </span>
+                          <span
+                            className="financial-row-subtext"
+                            style={{ display: "block" }}
+                          >
+                            - {srv.service_name || srv.name}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <span className="financial-row-value">
+                        {sessionData?.service_name || "None"}
+                      </span>
+                    )
+                  }
                 </div>
               </div>
             </div>
@@ -1136,9 +1702,10 @@ const BackToAgendaContent = () => {
                       onChange={(e) => setPaymentMode(e.target.value)}
                     >
                       <option value="cash">Cash</option>
-                      <option value="card">Card</option>
-                      <option value="qr_scanner">QR Scanner</option>
+                      <option value="credit_card">Credit Card</option>
+                      <option value="debit_card">Debit Card</option>
                       <option value="bank_transfer">Bank Transfer</option>
+                      <option value="other">Other Payment Methods</option>
                     </select>
                   </div>
                 </div>
@@ -1160,18 +1727,25 @@ const BackToAgendaContent = () => {
                 <div className="cp-form-group">
                   <label>
                     {paymentType === "partial_payment"
-                      ? "Partial Payment Amount ($) *"
-                      : "Collected Amount"}
+                        ? "Partial Payment Amount (€) *"
+                        : "Collected Amount"}
                   </label>
                   <input
                     type="number"
                     step="0.01"
+                    min="0"
+                    inputMode="decimal"
                     placeholder={
                       paymentType === "partial_payment"
                         ? "Enter partial amount"
                         : "Enter amount"
                     }
                     value={amount}
+                    onKeyDown={(e) => {
+                      if (["e", "E", "+", "-"].includes(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
                     onChange={(e) => handleAmountChange(e.target.value)}
                     disabled={paymentType === "pay_later"}
                     style={
@@ -1203,11 +1777,27 @@ const BackToAgendaContent = () => {
                 <div className="cp-form-group">
                   <label>Session</label>
                   <div className="cp-select-wrapper">
-                    <select disabled>
-                      <option>
-                        {sessionData?.service_name || "Choose Session"}
-                      </option>
+                    {/* SHIVM NEW CHANGE START: Clickable Session dropdown listing valid patient sessions */}
+                    <select
+                      value={activePaymentSessionId}
+                      onChange={(e) =>
+                        setSelectedPaymentSessionId(e.target.value)
+                      }
+                      disabled={validPatientSessions.length === 0}
+                    >
+                      {validPatientSessions.length > 0 ? (
+                        validPatientSessions.map((srvSession) => (
+                          <option key={srvSession.id} value={srvSession.id}>
+                            {srvSession.label}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="">
+                          {sessionData?.service_name || "Choose Session"}
+                        </option>
+                      )}
                     </select>
+                    {/* SHIVM NEW CHANGE END */}
                   </div>
                 </div>
               </div>
@@ -1266,12 +1856,13 @@ const BackToAgendaContent = () => {
                 </button>
               </div>
 
+              {/* SHIVM NEW CHANGE START: Conditional Payment Status Cards matching UI */}
               {clinicPaymentList.length > 0 && (
                 <div className="cp-info-cards-stack">
                   {clinicPaymentList.map((item: any, idx: number) => {
                     const pType = item.payment_type || "partial_payment";
                     const pAmount = parseFloat(item.amount || "0");
-                    const formattedItemAmount = `$${pAmount.toFixed(2)}`;
+                    const formattedItemAmount = `€${pAmount.toFixed(2)}`;
 
                     if (pType === "full_payment") {
                       return (
@@ -1279,15 +1870,11 @@ const BackToAgendaContent = () => {
                           key={item.id || idx}
                           className="cp-status-card cp-card-green"
                           style={{
-                            cursor: "pointer",
                             border:
                               paymentType === "full_payment"
                                 ? "2px solid #28a745"
-                                : "none",
+                                : undefined,
                           }}
-                          onClick={() =>
-                            handlePaymentTypeChange("full_payment")
-                          }
                         >
                           <div className="cp-status-card-header">
                             <h4>Full Payment</h4>
@@ -1305,15 +1892,11 @@ const BackToAgendaContent = () => {
                           key={item.id || idx}
                           className="cp-status-card cp-card-yellow"
                           style={{
-                            cursor: "pointer",
                             border:
                               paymentType === "partial_payment"
                                 ? "2px solid #ffc107"
-                                : "none",
+                                : undefined,
                           }}
-                          onClick={() =>
-                            handlePaymentTypeChange("partial_payment")
-                          }
                         >
                           <div className="cp-status-card-header">
                             <h4>Partial Payment</h4>
@@ -1334,13 +1917,11 @@ const BackToAgendaContent = () => {
                           key={item.id || idx}
                           className="cp-status-card cp-card-red"
                           style={{
-                            cursor: "pointer",
                             border:
                               paymentType === "pay_later"
                                 ? "2px solid #dc3545"
-                                : "none",
+                                : undefined,
                           }}
-                          onClick={() => handlePaymentTypeChange("pay_later")}
                         >
                           <div className="cp-status-card-header">
                             <h4>Pay Later</h4>
@@ -1359,6 +1940,7 @@ const BackToAgendaContent = () => {
                   })}
                 </div>
               )}
+              {/* SHIVM NEW CHANGE END */}
             </div>
           </div>
         </div>

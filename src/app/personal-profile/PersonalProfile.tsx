@@ -227,9 +227,9 @@ const PersonalProfile = () => {
   const [formData, setFormData] = useState({
     therapyTypes: therapistProfile?.service_id
       ? String(therapistProfile.service_id)
-          .split(",")
-          .map((id: string) => Number(id.trim()))
-          .filter(Boolean)
+        .split(",")
+        .map((id: string) => Number(id.trim()))
+        .filter(Boolean)
       : ([] as number[]),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -460,8 +460,8 @@ const PersonalProfile = () => {
         const rawImg = therapistProfile.profile_image;
         const imgUrl =
           rawImg.startsWith("http") ||
-          rawImg.startsWith("data:") ||
-          rawImg.startsWith("/")
+            rawImg.startsWith("data:") ||
+            rawImg.startsWith("/")
             ? rawImg
             : `${Base_image_url}${rawImg}`;
         setProfileImage(imgUrl);
@@ -492,8 +492,8 @@ const PersonalProfile = () => {
               cert.certificate_name ||
               (cert.certificate_path
                 ? cert.certificate_path.substring(
-                    cert.certificate_path.lastIndexOf("/") + 1
-                  )
+                  cert.certificate_path.lastIndexOf("/") + 1
+                )
                 : "Uploaded Document"),
             issuingOrganization: "Uploaded Document",
             verificationStatus: "Verified",
@@ -546,13 +546,13 @@ const PersonalProfile = () => {
         setHolidays(response.data.holidays || []);
         const availability = Array.isArray(response.data.availability)
           ? response.data.availability.map((item: any) => ({
-              ...item,
-              slots: Array.isArray(item?.slots)
-                ? item.slots
-                : item?.slots && typeof item.slots === "object"
+            ...item,
+            slots: Array.isArray(item?.slots)
+              ? item.slots
+              : item?.slots && typeof item.slots === "object"
                 ? [item.slots]
                 : [],
-            }))
+          }))
           : [];
 
         // Previous response handling retained:
@@ -676,8 +676,8 @@ const PersonalProfile = () => {
         console.error("Failed to update profile:", err);
         toast.error(
           err.response?.data?.message ||
-            err.message ||
-            "Failed to update profile"
+          err.message ||
+          "Failed to update profile"
         );
       }
     }
@@ -795,8 +795,8 @@ const PersonalProfile = () => {
       console.error("Failed to save availability:", err);
       toast.error(
         err.response?.data?.message ||
-          err.message ||
-          "Failed to save availability"
+        err.message ||
+        "Failed to save availability"
       );
     }
   };
@@ -998,8 +998,8 @@ const PersonalProfile = () => {
       console.error("Failed to delete certificate:", err);
       toast.error(
         err.response?.data?.message ||
-          err.message ||
-          "Failed to delete certificate"
+        err.message ||
+        "Failed to delete certificate"
       );
     }
   };
@@ -1139,8 +1139,8 @@ const PersonalProfile = () => {
       console.error("Failed to delete holiday:", err);
       toast.error(
         err?.response?.data?.message ||
-          err?.message ||
-          "Failed to delete holiday"
+        err?.message ||
+        "Failed to delete holiday"
       );
     } finally {
       setDeletingHolidayIndex(null);
@@ -1254,8 +1254,8 @@ const PersonalProfile = () => {
       console.error("Failed to update category and clinic address:", err);
       toast.error(
         err.response?.data?.message ||
-          err.message ||
-          "Failed to update category and clinic address"
+        err.message ||
+        "Failed to update category and clinic address"
       );
     }
   };
@@ -1289,8 +1289,8 @@ const PersonalProfile = () => {
       console.error("Failed to update specializations:", err);
       toast.error(
         err.response?.data?.message ||
-          err.message ||
-          "Failed to update specializations"
+        err.message ||
+        "Failed to update specializations"
       );
     }
   };
@@ -1336,8 +1336,8 @@ const PersonalProfile = () => {
       console.error("Failed to add specialization:", err);
       toast.error(
         err.response?.data?.message ||
-          err.message ||
-          "Failed to add specialization"
+        err.message ||
+        "Failed to add specialization"
       );
     }
   };
@@ -1376,8 +1376,8 @@ const PersonalProfile = () => {
       console.error("Failed to update reasons of consultation:", err);
       toast.error(
         err.response?.data?.message ||
-          err.message ||
-          "Failed to update reasons of consultation"
+        err.message ||
+        "Failed to update reasons of consultation"
       );
     }
   };
@@ -1412,8 +1412,8 @@ const PersonalProfile = () => {
       console.error("Failed to update tax percentage:", err);
       toast.error(
         err.response?.data?.message ||
-          err.message ||
-          "Failed to update tax percentage"
+        err.message ||
+        "Failed to update tax percentage"
       );
     }
   };
@@ -1690,7 +1690,7 @@ const PersonalProfile = () => {
                         pointerEvents: !isEditing ? "none" : "auto",
                         opacity:
                           !isEditing &&
-                          !formData.therapyTypes.includes(therapy?.id)
+                            !formData.therapyTypes.includes(therapy?.id)
                             ? 0.6
                             : 1,
                       }}
@@ -1798,8 +1798,8 @@ const PersonalProfile = () => {
                   {selectSession
                     ? "Cancel"
                     : therapistProfile?.session_mode
-                    ? "Edit"
-                    : "Add"}
+                      ? "Edit"
+                      : "Add"}
                 </button>
               </div>
 
@@ -1813,22 +1813,20 @@ const PersonalProfile = () => {
                     style={{ marginBottom: "15px" }}
                   >
                     <button
-                      className={`onyba-prof-btn-mode ${
-                        selectedModes.includes("Online")
-                          ? "onyba-prof-btn-mode--active"
-                          : "onyba-prof-btn-mode--inactive"
-                      }`}
+                      className={`onyba-prof-btn-mode ${selectedModes.includes("Online")
+                        ? "onyba-prof-btn-mode--active"
+                        : "onyba-prof-btn-mode--inactive"
+                        }`}
                       onClick={() => handleModeToggle("Online")}
                     >
                       <img src="images/online-icon.svg" alt="" />
                       Online
                     </button>
                     <button
-                      className={`onyba-prof-btn-mode ${
-                        selectedModes.includes("In-Person")
-                          ? "onyba-prof-btn-mode--active"
-                          : "onyba-prof-btn-mode--inactive"
-                      }`}
+                      className={`onyba-prof-btn-mode ${selectedModes.includes("In-Person")
+                        ? "onyba-prof-btn-mode--active"
+                        : "onyba-prof-btn-mode--inactive"
+                        }`}
                       onClick={() => handleModeToggle("In-Person")}
                     >
                       <img src="images/hugeicons_location-05.svg" alt="" />{" "}
@@ -1877,82 +1875,82 @@ const PersonalProfile = () => {
                   {selectedModes.some((m) =>
                     m?.toLowerCase().includes("person")
                   ) && (
-                    <>
-                      <p className="onyba-prof-sub-title-text">Clinic name</p>
-                      <div
-                        style={{ position: "relative", marginBottom: "15px" }}
-                      >
-                        <input
-                          type="text"
-                          value={clinicNameInput}
-                          onChange={(e) => setClinicNameInput(e.target.value)}
-                          placeholder="Enter clinic name"
-                          style={{
-                            width: "100%",
-                            padding: "10px",
-                            borderRadius: "8px",
-                            border: "1px solid #ddd",
-                            background: "#fff",
-                            color: "#000",
-                            fontSize: "14px",
-                          }}
-                        />
-                      </div>
+                      <>
+                        <p className="onyba-prof-sub-title-text">Clinic name</p>
+                        <div
+                          style={{ position: "relative", marginBottom: "15px" }}
+                        >
+                          <input
+                            type="text"
+                            value={clinicNameInput}
+                            onChange={(e) => setClinicNameInput(e.target.value)}
+                            placeholder="Enter clinic name"
+                            style={{
+                              width: "100%",
+                              padding: "10px",
+                              borderRadius: "8px",
+                              border: "1px solid #ddd",
+                              background: "#fff",
+                              color: "#000",
+                              fontSize: "14px",
+                            }}
+                          />
+                        </div>
 
-                      <p className="onyba-prof-sub-title-text">
-                        Clinic address
-                      </p>
-                      <div
-                        style={{ position: "relative", marginBottom: "10px" }}
-                      >
-                        <input
-                          type="text"
-                          value={streetNameInput}
-                          onChange={(e) => setStreetNameInput(e.target.value)}
-                          placeholder="Street address"
-                          style={{
-                            width: "100%",
-                            padding: "10px",
-                            borderRadius: "8px",
-                            border: "1px solid #ddd",
-                            background: "#fff",
-                            color: "#000",
-                            fontSize: "14px",
-                          }}
-                        />
-                      </div>
-                      <div
-                        style={{ position: "relative", marginBottom: "15px" }}
-                      >
-                        <Autocomplete
-                          apiKey="AIzaSyDcDl4RoLc2oLDDpkJqdhWOWHP0B4qBEqk"
-                          onPlaceSelected={(place) => {
-                            const address =
-                              place.formatted_address || place.name || "";
-                            const lat = place.geometry?.location?.lat();
-                            const lng = place.geometry?.location?.lng();
-                            setClinicAddressInput(address);
-                            setClinicLatitude(lat ? String(lat) : "");
-                            setClinicLongitude(lng ? String(lng) : "");
-                          }}
-                          style={{
-                            width: "100%",
-                            padding: "10px",
-                            borderRadius: "8px",
-                            border: "1px solid #ddd",
-                            background: "#fff",
-                            color: "#000",
-                            fontSize: "14px",
-                          }}
-                          placeholder="Enter clinic address"
-                          defaultValue={clinicAddressInput}
-                          onChange={(e: any) => {
-                            setClinicAddressInput(e.target.value);
-                          }}
-                        />
-                      </div>
-                    </>
-                  )}
+                        <p className="onyba-prof-sub-title-text">
+                          Clinic address
+                        </p>
+                        <div
+                          style={{ position: "relative", marginBottom: "10px" }}
+                        >
+                          <input
+                            type="text"
+                            value={streetNameInput}
+                            onChange={(e) => setStreetNameInput(e.target.value)}
+                            placeholder="Street address"
+                            style={{
+                              width: "100%",
+                              padding: "10px",
+                              borderRadius: "8px",
+                              border: "1px solid #ddd",
+                              background: "#fff",
+                              color: "#000",
+                              fontSize: "14px",
+                            }}
+                          />
+                        </div>
+                        <div
+                          style={{ position: "relative", marginBottom: "15px" }}
+                        >
+                          <Autocomplete
+                            apiKey="AIzaSyDcDl4RoLc2oLDDpkJqdhWOWHP0B4qBEqk"
+                            onPlaceSelected={(place) => {
+                              const address =
+                                place.formatted_address || place.name || "";
+                              const lat = place.geometry?.location?.lat();
+                              const lng = place.geometry?.location?.lng();
+                              setClinicAddressInput(address);
+                              setClinicLatitude(lat ? String(lat) : "");
+                              setClinicLongitude(lng ? String(lng) : "");
+                            }}
+                            style={{
+                              width: "100%",
+                              padding: "10px",
+                              borderRadius: "8px",
+                              border: "1px solid #ddd",
+                              background: "#fff",
+                              color: "#000",
+                              fontSize: "14px",
+                            }}
+                            placeholder="Enter clinic address"
+                            defaultValue={clinicAddressInput}
+                            onChange={(e: any) => {
+                              setClinicAddressInput(e.target.value);
+                            }}
+                          />
+                        </div>
+                      </>
+                    )}
 
                   <div style={{ marginTop: "15px" }}>
                     <button
@@ -2019,58 +2017,58 @@ const PersonalProfile = () => {
                   {selectedModes.some((m) =>
                     m?.toLowerCase().includes("person")
                   ) && (
-                    <>
-                      {(therapistProfile?.clinic_name || clinicNameInput) && (
-                        <>
-                          <p
-                            className="onyba-prof-sub-title-text"
-                            style={{ marginTop: "15px" }}
-                          >
-                            Clinic Name
-                          </p>
-                          <p
-                            style={{
-                              fontSize: "14px",
-                              fontWeight: "500",
-                              color: "#333",
-                              marginTop: "4px",
-                              marginBottom: "10px",
-                            }}
-                          >
-                            {therapistProfile?.clinic_name || clinicNameInput}
-                          </p>
-                        </>
-                      )}
+                      <>
+                        {(therapistProfile?.clinic_name || clinicNameInput) && (
+                          <>
+                            <p
+                              className="onyba-prof-sub-title-text"
+                              style={{ marginTop: "15px" }}
+                            >
+                              Clinic Name
+                            </p>
+                            <p
+                              style={{
+                                fontSize: "14px",
+                                fontWeight: "500",
+                                color: "#333",
+                                marginTop: "4px",
+                                marginBottom: "10px",
+                              }}
+                            >
+                              {therapistProfile?.clinic_name || clinicNameInput}
+                            </p>
+                          </>
+                        )}
 
-                      <p
-                        className="onyba-prof-sub-title-text"
-                        style={{
-                          marginTop:
-                            therapistProfile?.clinic_name || clinicNameInput
-                              ? "10px"
-                              : "15px",
-                        }}
-                      >
-                        Clinic Address
-                      </p>
-                      <div className="onyba-prof-address-card">
-                        <span className="onyba-prof-pin">
-                          <img src="images/location-profile-icon.svg" alt="" />
-                        </span>
-                        <p>
-                          {(() => {
-                            const street =
-                              therapistProfile?.street_name || streetNameInput;
-                            const addr =
-                              therapistProfile?.clinic_address ||
-                              clinicAddressInput;
-                            if (street && addr) return `${street}, ${addr}`;
-                            return street || addr || "No clinic address set";
-                          })()}
+                        <p
+                          className="onyba-prof-sub-title-text"
+                          style={{
+                            marginTop:
+                              therapistProfile?.clinic_name || clinicNameInput
+                                ? "10px"
+                                : "15px",
+                          }}
+                        >
+                          Clinic Address
                         </p>
-                      </div>
-                    </>
-                  )}
+                        <div className="onyba-prof-address-card">
+                          <span className="onyba-prof-pin">
+                            <img src="images/location-profile-icon.svg" alt="" />
+                          </span>
+                          <p>
+                            {(() => {
+                              const street =
+                                therapistProfile?.street_name || streetNameInput;
+                              const addr =
+                                therapistProfile?.clinic_address ||
+                                clinicAddressInput;
+                              if (street && addr) return `${street}, ${addr}`;
+                              return street || addr || "No clinic address set";
+                            })()}
+                          </p>
+                        </div>
+                      </>
+                    )}
                 </>
               )}
             </div>{" "}
@@ -2181,11 +2179,10 @@ const PersonalProfile = () => {
                   {[7, 10, 15].map((taxVal) => (
                     <span
                       key={taxVal}
-                      className={`onyba-prof-tax-item ${
-                        selectedTax === taxVal
-                          ? "onyba-prof-tax-item--active"
-                          : ""
-                      }`}
+                      className={`onyba-prof-tax-item ${selectedTax === taxVal
+                        ? "onyba-prof-tax-item--active"
+                        : ""
+                        }`}
                       style={{ cursor: isEditingTax ? "pointer" : "default" }}
                       onClick={() => {
                         if (isEditingTax) {
@@ -2278,9 +2275,9 @@ const PersonalProfile = () => {
                       .map((day, index) => {
                         const dateStr = day
                           ? `${year}-${String(month + 1).padStart(
-                              2,
-                              "0"
-                            )}-${String(day).padStart(2, "0")}`
+                            2,
+                            "0"
+                          )}-${String(day).padStart(2, "0")}`
                           : "";
 
                         const isHoliday = day && holidays.includes(dateStr);
@@ -2319,20 +2316,20 @@ const PersonalProfile = () => {
                             style={{
                               ...(hasSlots && !isSelected && !isHoliday
                                 ? {
-                                    border: "2px solid #93996d",
-                                    backgroundColor: "#f0f1ee",
-                                    color: "#333333",
-                                    fontWeight: 600,
-                                  }
+                                  border: "2px solid #93996d",
+                                  backgroundColor: "#f0f1ee",
+                                  color: "#333333",
+                                  fontWeight: 600,
+                                }
                                 : {}),
                               ...(isToday &&
-                              !hasSlots &&
-                              !isSelected &&
-                              !isHoliday
+                                !hasSlots &&
+                                !isSelected &&
+                                !isHoliday
                                 ? {
-                                    border: "1.5px dashed #93996d",
-                                    backgroundColor: "transparent",
-                                  }
+                                  border: "1.5px dashed #93996d",
+                                  backgroundColor: "transparent",
+                                }
                                 : {}),
                             }}
                             onClick={() => {
@@ -2905,9 +2902,9 @@ const PersonalProfile = () => {
         selectedIds={
           therapistProfile?.reason_of_consultation_id
             ? therapistProfile.reason_of_consultation_id
-                .split(",")
-                .map((id: string) => parseInt(id.trim(), 10))
-                .filter((n: number) => !isNaN(n))
+              .split(",")
+              .map((id: string) => parseInt(id.trim(), 10))
+              .filter((n: number) => !isNaN(n))
             : []
         }
         onApply={handleUpdateConsultationReasons}
@@ -2917,9 +2914,9 @@ const PersonalProfile = () => {
         selectedIds={
           therapistProfile?.specialization_id
             ? therapistProfile.specialization_id
-                .split(",")
-                .map((id: string) => parseInt(id.trim(), 10))
-                .filter((n: number) => !isNaN(n))
+              .split(",")
+              .map((id: string) => parseInt(id.trim(), 10))
+              .filter((n: number) => !isNaN(n))
             : []
         }
         onApply={handleUpdateSpecialization}
